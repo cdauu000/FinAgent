@@ -1,0 +1,27 @@
+{
+  "$id": "urn:finagent:m0:Deadline:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "clock_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Clock Id",
+      "type": "string"
+    },
+    "monotonic_ms": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Monotonic Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "clock_id",
+    "monotonic_ms"
+  ],
+  "title": "Deadline",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

@@ -1,0 +1,76 @@
+{
+  "$id": "urn:finagent:m0:FlowPeriod:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "end": {
+      "format": "date",
+      "title": "End",
+      "type": "string"
+    },
+    "fiscal_year": {
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Fiscal Year",
+      "type": "integer"
+    },
+    "kind": {
+      "const": "flow",
+      "default": "flow",
+      "title": "Kind",
+      "type": "string"
+    },
+    "months": {
+      "anyOf": [
+        {
+          "maximum": 24,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Months"
+    },
+    "period_type": {
+      "enum": [
+        "quarter",
+        "ytd",
+        "annual",
+        "other"
+      ],
+      "title": "Period Type",
+      "type": "string"
+    },
+    "quarter": {
+      "anyOf": [
+        {
+          "maximum": 4,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quarter"
+    },
+    "start": {
+      "format": "date",
+      "title": "Start",
+      "type": "string"
+    }
+  },
+  "required": [
+    "start",
+    "end",
+    "period_type",
+    "fiscal_year"
+  ],
+  "title": "FlowPeriod",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

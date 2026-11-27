@@ -1,28 +1,26 @@
 # Extension Architecture — sector packs và năng lực sau core
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §21,23.6; S2 §§2–12; S3 §12. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## 21. Phát triển sau core
 
-Giữ EP1–EP12 của S2/S3, dùng thực từ ngày đầu qua generic@1, template/rule registry, classifier, tool/role registry, external Gateway/local ports, feature flags và versioned API. Extension không được đổi số core theo cùng formula, không bỏ Verifier, không nới D/ACL/privacy. Generic pack có schema validation, approved status; nếu thiếu pack hợp lệ fail readiness, không hard-code fallback. Phụ lục 23.6 chứa EP và D1–D14 từ nguồn.
+Thiết kế EP1–EP12, dùng thực từ ngày đầu qua generic@1, template/rule registry, classifier, tool/role registry, external Gateway/local ports, feature flags và versioned API. Extension không được đổi số core theo cùng formula, không bỏ Verifier, không nới D/ACL/privacy. Generic pack structural có schema validation/version; scoring readiness độc lập theo FINANCIAL F.7. Chỉ feature cần pack fail readiness khi thiếu; không chặn ingestion/Kernel/Trend/Agent vì Assessment chưa approved. Phụ lục 23.6 chứa EP và D1–D14 từ nguồn.
 
 | Đợt | Nội dung | Điều kiện |
 |---|---|---|
 | E1 | Auto industry classification + Công nghệ pack + extended metrics (DSO/DIO/DPO, CCC, EBITDA/FCF) | Core stable, rights-cleared industry labels, expert-reviewed definitions, regression |
 | E2 | Logistics asset-heavy/light, peer benchmark, UI hoàn chỉnh | Comparable scope/period/basis, industry sample/date, no score distortion |
-| E3 | Bank family, NIM/CIR/NPL/CASA/LDR/coverage/capital | Verify A1–A7 S2, official template/regulations and expert, not default generic ratios |
-| E4 | Supervisor + Financial Analyst + Sector Specialist, Reconciliation/QA/Risk later | A/B beats single on supported claims and domain quality, latency/cost target ~<=2× as old proposal; keep single if not |
+| E3 | Bank family, NIM/CIR/NPL/CASA/LDR/coverage/capital | Verify banking assumptions, official template/regulations and expert, not default generic ratios |
+| E4 | Supervisor + Financial Analyst + Sector Specialist, Reconciliation/QA/Risk later | A/B beats single on supported claims and domain quality, latency/cost target ~<=2× as proposed; keep single if not |
 | E5 | SME/IFRS/English, securities/insurance, local VLM/on-prem, context/summarization | Individual policy/license/schema review; no private training without opt-in |
 
 Financial extensions not automatically in core: Altman Z″/Beneish thresholds need validation; P/E/P/B need market price/shares entities and connectors, ADR. Bank core may reuse canonical family/dimensions/DSL but not guaranteed; source and calculations must be demonstrated, not inferred from fields. Public snippet external summarization conflicts with current no-raw-egress invariant; keep disabled; any change requires explicit policy redesign, not merely feature flag. Multi-agent shares evidence refs, no free-text numeric transfer, bounded role messages and budget; Verifier remains final deterministic service.
 
 ---
 
-### 23.6 Điểm mở rộng và các hướng phát triển (S2 §§3–4)
+### 23.6 Điểm mở rộng và các hướng phát triển
 
-Bảng kế thừa từ báo cáo nguồn; các điểm mở rộng mới chưa hiện thực.
+Catalog đề xuất; chưa triển khai.
 
 | EP | Điểm mở rộng | Thêm gì | Cách thêm |
 | --- | --- | --- | --- |
@@ -43,7 +41,7 @@ Bảng kế thừa từ báo cáo nguồn; các điểm mở rộng mới chưa 
 
 ## X. Quy tắc điểm mở rộng
 
-EP1–EP12 giữ theo bảng trên nhưng chỉ là logical extension points, không tuyên bố đã hiện thực. Bổ sung EP13 OCR Adapter/Registry và EP14 Recovery policy/resource profile (đề xuất): local-only typed ports, same canonical/trust semantics, licensed/pinned artifacts, conformance and ablation. `generic@1` là pack core; nếu chưa hợp lệ, không hard-code fallback pack bypass. Registry loader validates version/refs/schema/approved scope/test artifacts. Pack không thay ratio AST hoặc nới admission/Gate/ACL.
+EP1–EP12 giữ theo bảng trên nhưng chỉ là logical extension points, không tuyên bố đã hiện thực. Bổ sung EP13 OCR Adapter/Registry và EP14 Recovery policy/resource profile (đề xuất): local-only typed ports, same canonical/trust semantics, licensed/pinned artifacts, conformance and ablation. `generic@1` là structural baseline khi feature cần pack; không hard-code fallback, không đòi approved scoring để chạy pure Kernel/Trend/local Agent. Registry loader validates version/refs/schema/approved scope/test artifacts. Pack không thay ratio AST hoặc nới admission/Gate/ACL.
 
 ### X.1 Sector Pack logical contract
 
@@ -63,14 +61,14 @@ pack_id/version, interface_version, status, compatible core versions, industry l
 | Local model enhancements | local planner/VLM/new OCR | artifact review, offline boundary, dev ablation, no numeric authority |
 | Public summaries/context | local extractive baseline | external document snippets remain forbidden; any change needs separate privacy policy review |
 
-Ngân hàng assumptions A1–A7 trong S2: template khác, dữ liệu NIM/CIR/NPL/coverage/LDR/CASA/credit cost, CAR ngoài báo cáo, nhóm nợ xấu, Piotroski N/A, riêng/hợp nhất khung tương đồng, công thức cần chuyên gia. Đây là giả thuyết cần khảo sát, không tính ngay bằng công thức corporate. Các extension vượt typed measures/dimensions/DSL/message contract phải ADR/version/migration, hồi quy toàn bộ 15 chỉ số.
+Giả định cần khảo sát về ngân hàng: template khác, dữ liệu NIM/CIR/NPL/coverage/LDR/CASA/credit cost, CAR ngoài báo cáo, nhóm nợ xấu, Piotroski N/A, riêng/hợp nhất khung tương đồng, công thức cần chuyên gia. Đây là giả thuyết cần khảo sát, không tính ngay bằng công thức corporate. Các extension vượt typed measures/dimensions/DSL/message contract phải ADR/version/migration, hồi quy toàn bộ 15 chỉ số.
 
 ### X.3 Multi-agent protocol và tiêu chí giữ
 
 Supervisor/Financial Analyst/Sector Specialist/Reconciliation/Extraction QA/Risk/Context/Composer: mỗi role scoped tools/budget, shared evidence IDs, no free-text number transfer. Verifier vẫn deterministic final authority, không thành agent sinh số. Single baseline trước; chỉ bật supervisor flag nếu đo lợi ích, chi phí/độ trễ giới hạn do owner duyệt (nguồn đề xuất khoảng 2x, chưa duyệt). Fallback về single/local, không cho role override tier. No implementation until M9 extension authorization.
 
 
-## X.4 Danh mục đầy đủ D1–D14 (kế thừa)
+## X.4 Danh mục đầy đủ D1–D14 (đề xuất)
 
 | # | Hướng | Cần gì | Core có đổi không | Thêm bằng cách nào | Ưu tiên |
 | --- | --- | --- | --- | --- | --- |
@@ -83,8 +81,12 @@ Supervisor/Financial Analyst/Sector Specialist/Reconciliation/Extraction QA/Risk
 | D7 | Chứng khoán, bảo hiểm | Như D3 cho từng loại | Dự kiến không | EP3, EP4, EP1, EP2 | Thấp |
 | D8 | Doanh nghiệp nhỏ và vừa, dữ liệu riêng tư | Mẫu biểu riêng, Excel và ảnh chụp, đồng ý dữ liệu, pilot | Không (có thể thêm bước tiền xử lý ảnh) | EP3, EP4, EP6 | Trung bình |
 | D9 | Tóm tắt bằng model cho văn bản báo cáo công khai | Quyết định bật, kiểm soát tầng | Cần review riêng về privacy nếu đổi egress | EP11, EP9 | Thấp |
-| D10 | Tóm tắt bối cảnh ngành bằng model | Nguồn tin cậy, kiểm tra trích dẫn | Không | EP10, EP11, EP9 | Thấp |
+| D10 | Tóm tắt bối cảnh ngành bằng model cục bộ | Nguồn có quyền, kiểm tra trích dẫn; external snippets disabled | Không | EP10, EP11, EP9 | Thấp |
 | D11 | Giao diện người dùng | Thiết kế UI, API ổn định | Không | EP12 | Cao sau core |
 | D12 | Hạ tầng: GPU, triển khai tại chỗ, VLM nội bộ | Máy, mô hình trọng số mở | Không (adapter) | EP9, EP6 | Theo nhu cầu |
 | D13 | So sánh nhiều doanh nghiệp, benchmark ngành | Kho đủ lớn, định nghĩa nhóm so sánh | Không | EP8, kho chuẩn | Trung bình |
 | D14 | Báo cáo IFRS hoặc tiếng Anh | Mẫu biểu, nhãn | Không | EP3 | Thấp |
+
+### X.5 Dependency gate
+
+Pack structural schema và score-policy approval là hai trạng thái riêng. Core definitions/selection không import Assessment implementation; bootstrap chỉ cấp approved applicability/definition refs cần cho tác vụ. Scoring membership/weights/bands/caps chỉ FINANCIAL F.7 sở hữu; OCF14 Liquidity là display-only. Future classifier training/multi-agent/new source connector không là M0–M2 dependency. Không tạo registry/framework/module chỉ để giải quyết một layout của dev PDF.

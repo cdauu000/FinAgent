@@ -1,79 +1,81 @@
-# FinAgent v3.0 — Master Design Package
+# FinAgent — M1 Native Document Intelligence
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
+**Evidence-first Autonomous Financial Intelligence Agent powered by Adaptive Multi-tier OCR-on-OCR T0–T5.**
 
-**Evidence-first Autonomous Financial Intelligence Agent powered by Adaptive Multi-tier OCR.**
+FinAgent là dự án độc lập xây từ đầu, CPU-first/GPU-optional/local-first/model-agnostic. M0 Project Foundation đã đạt conditional owner acceptance sau targeted checks. Repository có **M0 foundation và M1 ingestion/stores/worker/native PDF/render/geometry/number/table/OCR-handoff source và tests thực** trong controlled synthetic scope. M1 chờ owner review; real-input gate BLOCKED, chưa OCR runtime, financial admission/Kernel/Agent.
 
-Bộ thiết kế cho repository mới hoàn toàn: chỉ có Markdown và `.gitignore`, không source code, database, virtualenv, model weights, corpus, nhãn vàng, Git history hay schema freeze từ phiên bản cũ. Đây là baseline đề xuất, không phải phần mềm hoạt động. Định hướng greenfield và OCR-on-OCR đã được chọn; M0 review kỹ thuật trước khi code.
+## 1. Chạy nền tảng hiện tại
 
-## 1. Bắt đầu từ đây
+Môi trường đã kiểm: Windows11 AMD64, CPython3.12.10 x64, uv0.13.7. Runtime Pydantic2.14.4, pypdfium2 5.15.2/PDFium và Pillow13.0.0; dev pytest/coverage/setuptools pin trong uv.lock. Tổng16 third-party distributions + FinAgent; [dependency inventory](artifacts/native/DEPENDENCY_INVENTORY.json). Không global site packages, OCR/provider/DB stack.
 
-1. Giải nén các file trong folder gói vào một folder/repository mới, tách khỏi dự án cũ. Không merge với source code cũ.
-2. Mở folder mới bằng Claude Code, yêu cầu đọc README, CLAUDE và toàn bộ `docs/` theo thứ tự dưới đây.
-3. Thực hiện Architecture Review, thống nhất R01–R05/M0.01 và lập kế hoạch M0; chỉ bắt đầu implementation khi được giao việc. Chưa cần OCR download, API keys hay corpus lớn.
-4. Triển khai M0–M9 theo `DEVELOPMENT_PLAN.md`. Benchmark độc lập ở M8; build vẫn dùng fixture và sample dev nhỏ đã kiểm. Không tự tuyên bố PASS.
-
-## 2. Tài liệu và quyền sở hữu đặc tả
-
-| File | Phạm vi có thẩm quyền | Đọc khi |
-|---|---|---|
-| [PRE_PROJECT_REPORT](docs/PRE_PROJECT_REPORT.md) | Tổng hợp định hướng, yêu cầu, rationale, catalog tham khảo | tất cả |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | Module DAG, interfaces, API, job/events, composition | M0–M9 |
-| [OCR_ARCHITECTURE](docs/OCR_ARCHITECTURE.md) | T0–T4, S0–S10, adapter, quality/lineage/recovery/resources | M1–M3, M6 |
-| [DATA_MODEL](docs/DATA_MODEL.md) | DTO, source/canonical/revision, units/periods, persistence | M0–M5 |
-| [FINANCIAL_KERNEL_DESIGN](docs/FINANCIAL_KERNEL_DESIGN.md) | Templates/rules, formulas/variants/assessment | M3–M4 |
-| [AGENT_CORE_DESIGN](docs/AGENT_CORE_DESIGN.md) | Planner/tools/retrieval, recovery, Gate, Verifier | M4–M5 |
-| [LLM_GATEWAY_DESIGN](docs/LLM_GATEWAY_DESIGN.md) | external intent/compose, typed payload, quota/terms/fallback | M7 |
-| [SECURITY_POLICY](docs/SECURITY_POLICY.md) | ACL, tiers, egress, artifact rights, security limits, release | tất cả |
-| [EVALUATION_DESIGN](docs/EVALUATION_DESIGN.md) | Test and benchmark protocol/metrics | M0–M8 |
-| [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md) | Milestones, work items, DoD and acceptance | tất cả |
-| [ASSUMPTIONS](docs/ASSUMPTIONS.md) | Decisions/status, ADR, pending parameters | tất cả |
-| [EXTENSION_DESIGN](docs/EXTENSION_DESIGN.md) | Sector packs, industry, multi-agent and extensions | M9+ |
-| [UI_UX_DESIGN](docs/UI_UX_DESIGN.md) | UI workflow and state presentation | M7 optional/M9 |
-| [SOURCE_REGISTER](docs/SOURCE_REGISTER.md) | Source hashes and traceability (historical evidence) | architecture review |
-| [CLAUDE](CLAUDE.md) | Coding agent work rules | every work item |
-
-Precedence: latest explicit owner decisions and approved ADRs → invariants/privacy/financial integrity → domain-specific design files above → master report narrative and historical source catalogs. `ASSUMPTIONS` records statuses; no file can override a hard invariant without approved ADR. If a conflict exists, flag it; do not choose silently or use historical text to bypass policy. Source IDs S1–S5 and A-IDs refer to materials archived outside this repo, not missing code files. New specs are logical proposals; schema names/ports/enum examples are not generated or frozen. No old GO0 or Phase0–6 gate applies to this repo. M0–M9 is the active roadmap.
-
-## 3. Initial repository
-
-```text
-FinAgent/
-  README.md
-  CLAUDE.md
-  .gitignore
-  docs/
-    PRE_PROJECT_REPORT.md
-    ARCHITECTURE.md
-    OCR_ARCHITECTURE.md
-    DATA_MODEL.md
-    FINANCIAL_KERNEL_DESIGN.md
-    AGENT_CORE_DESIGN.md
-    LLM_GATEWAY_DESIGN.md
-    SECURITY_POLICY.md
-    EVALUATION_DESIGN.md
-    DEVELOPMENT_PLAN.md
-    ASSUMPTIONS.md
-    EXTENSION_DESIGN.md
-    UI_UX_DESIGN.md
-    SOURCE_REGISTER.md
+```powershell
+.venv\Scripts\python.exe tools\quality_gate.py
 ```
 
-Create `src/finagent/`, `config/`, `schemas/`, `models/` (manifest only), `tests/`, `eval/` and operational artifacts as needed at corresponding milestone. No scaffold now. Python 3.11+ candidate, version pins after M0 verification. CPU-first/GPU-optional; provider disabled offline until M7 review. Core corporate Vietnam B01/B02/B03/B09 supported templates only, 15 ratios + reference variants, Piotroski, Trend, assessment gated, local retrieval, bounded single Agent. No bank/IFRS/full SME/multi-agent/market prices/recommendations in core. No OCR training from scratch.
+Manual offline gate kiểm lock/dependencies, M0/M1 fixture/oracle manifests,51 unreviewed schema snapshots và toàn bộ M0 regression + M1 tests thực. Test collection rỗng hoặc failure trả nonzero; không tự install/download/network call. Commands/JUnit/coverage ở [artifacts/native](artifacts/native/QUALITY_GATE.json); M0 acceptance evidence được giữ riêng. **Code coverage không là OCR accuracy hoặc benchmark.**
 
-## 4. Prompt mở đầu (Architecture Review only)
+Tái tạo offline cần package cache đã có: dùng interpreter3.12.10 hiện có, uv venv trong workspace, đặt UV_PROJECT_ENVIRONMENT cho process hiện tại rồi uv --cache-dir cache/uv sync --locked --offline --link-mode copy. Môi trường sạch cache/m1-repro-copy đã được kiểm; commands/checks và lỗi truy cập file của lần sync/default-link trước được ghi trong [M1 report](artifacts/native/M1_IMPLEMENTATION_REPORT.md). Gate không tự tải khi thiếu cache. Không hosted CI/Codex lifecycle hooks/global tool configuration.
+
+Profiling thủ công: `.venv\Scripts\python.exe tools\profile_native.py` chỉ dùng catalog synthetic trong tests/fixtures/native; không nhận arbitrary real PDF. [Resource profile](artifacts/native/RESOURCE_PROFILE.json) tách fresh worker/same-process samples; không tuyên bố OS cache cold hoặc OCR benchmark.
+
+## 2. Quyền sở hữu đặc tả
+
+| Nguồn | Có thẩm quyền về |
+|---|---|
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | Module boundaries/ports, API/job/events; §11.6 fencing/cancel |
+| [DATA_MODEL](docs/DATA_MODEL.md) | Shared DTOs, geometry/ContextBinding/SupportSet/numeric/snapshot/source authority; D.9 implemented M0 subset |
+| [OCR_ARCHITECTURE](docs/OCR_ARCHITECTURE.md) | T0–T5/S0–S10, adapters/lineage/qualification/render/resource policies |
+| [FINANCIAL_KERNEL_DESIGN](docs/FINANCIAL_KERNEL_DESIGN.md) | Admission predicate/rule impact, templates/definitions/variants, Piotroski/Trend/Assessment gates |
+| [AGENT_CORE_DESIGN](docs/AGENT_CORE_DESIGN.md) | Planner/tools/retrieval/recovery/Gate, semantic claims/closed grammar/receipt |
+| [LLM_GATEWAY_DESIGN](docs/LLM_GATEWAY_DESIGN.md) | External whitelist/permits, shared account quota/terms/fallback |
+| [SECURITY_POLICY](docs/SECURITY_POLICY.md) | Current auth/rights/isolation/storage; S.7–S.8 M0 precheck/threat-to-test |
+| [EVALUATION_DESIGN](docs/EVALUATION_DESIGN.md) | Build/dev/holdout/truth/metrics; E.5 synthetic fixture/oracle protocol |
+| [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md) | M0–M9 work items/DoD; P.3 reference use-plan giữ nguyên; P.4 implemented scope |
+| [ASSUMPTIONS](docs/ASSUMPTIONS.md) | Decision/status register R01–R12 và remaining approvals |
+| [EXTENSION_DESIGN](docs/EXTENSION_DESIGN.md), [UI_UX_DESIGN](docs/UI_UX_DESIGN.md) | Future extensions/packs/UI; không foundation dependencies |
+| [PRE_PROJECT_REPORT](docs/PRE_PROJECT_REPORT.md) | Product/rationale tổng quan, dẫn canonical owners |
+| [RESOLUTION_MATRIX](docs/RESOLUTION_MATRIX.md) | AR/RF dispositions và RDP scenarios; partial foundation evidence riêng full runtime |
+| [ADRs](docs/adr/README.md) | ADR-0001 confirmed direction; ADR-0002 PROPOSED details, chưa approve toàn bộ |
+| [CLAUDE](CLAUDE.md), [PROGRESS](PROGRESS.md) | Work protocol và observed execution status |
+
+Thứ tự: latest owner decisions/approved ADR → hard financial/security invariants → canonical specialist docs → tổng quan. [schemas/manifest.json](schemas/manifest.json) phản ánh subset thực hiện, **IMPLEMENTED_UNREVIEWED version0.1.0**, không owner approval/freeze. Thay schema meaning sau review phải compatibility/version/migration theo applicable scope. Không duplicate registry hoặc master design.
+
+## 3. Repository thực tế
 
 ```text
-Đọc README.md, CLAUDE.md và toàn bộ docs/*.md của FinAgent v3.0.
-Đây là repo greenfield, không đọc/chép source code cũ, không cài dependency,
-không gọi API, không tải OCR/data và chưa viết code. Hãy đối chiếu invariants,
-module contracts, OCR-on-OCR lineage/resource/admission, data/financial rules,
-Agent recovery/Gate/Verifier, privacy và M0–M9. Liệt kê conflict có file/section,
-assumptions cần xác minh, dependency graph và đề xuất kế hoạch M0.01–M0.04,
-tiêu chí nghiệm thu và file cần tạo. Không tự phê duyệt ADR hay đánh dấu PASS.
-Đợi chủ dự án quyết định phạm vi M0 trước khi triển khai.
+src/finagent/
+  contracts/                 # M0 shared + consumed M1 transport
+  registry.py                # bounded strict JSON/ref/hash/ancestry validation
+  local_store.py             # controlled ingestion, immutable blobs, local jobs/auth grants
+  native_numbers.py          # explicit locale + semantic role normalization
+  native_pdf.py              # PDFium inspect/extract/route/render/crop/simple tables
+  windows_worker.py          # actual Job Object + supervisor; not full sandbox
+  native_worker_main.py      # bounded typed private IPC entry
+  native_service.py          # actual store/job/worker/publish consumer
+config/foundation.synthetic.json
+schemas/manifest.json, draft/
+tests/                       # M0/M1 tests + independent tiny authored PDF writer/oracles
+tools/
+  quality_gate.py
+  schema_catalog.py          # --check read-only; --write chỉ regenerate unreviewed drafts
+  check_fixtures.py
+  check_native_fixtures.py
+  profile_native.py
+pyproject.toml, uv.lock, .python-version
+docs/                        # canonical design + ADR
+PROGRESS.md
 ```
 
-## 5. Trạng thái
+.venv/cache/artifacts được ignore, không là public runtime storage. Reference PDF/survey artifacts giữ nguyên, không source selectors/Gold/holdout. Chỉ tạo module có implementation/consumer/test; M3–M9 business schemas vẫn DRAFT.
 
-Thiết kế được soạn, chưa có code/test/benchmark/hardware probe. Các engine là ứng viên, không kết luận độ chính xác, tốc độ hoặc RAM. Model/data rights và provider account cần review riêng. Gói không kèm `.git` hoặc thông tin bí mật. Chỉ phát hành sản phẩm sau benchmark độc lập, security/readiness và owner approval.
+## 4. Security và readiness
+
+Repository nằm trong OneDrive: .gitignore không chặn sync. M0/M1 chỉ dùng authored synthetic data/public dependency cache; không real/private runtime data mới. Real source/temp/crops/cache cần approved unsynced storage + rights/ACL/encryption/retention policy. D:\FinAgentRuntime chưa được authorize tạo/use; chưa di chuyển repo/thay OneDrive/OS settings.
+
+**Untrusted-document processing NOT_READY:** Job memory/process limits, environment isolation và supervisor timeout/cancel/fencing đã có actual synthetic tests. Restricted identity chưa đạt; filesystem/network confinement NOT_ENFORCED. Chưa parse/render reference PDF trong M1. Chi tiết control-by-control tại [SECURITY S.10](docs/SECURITY_POLICY.md). Không model qualification hoặc financial admission từ native candidates/NEEDS_OCR.
+
+## 5. Handoff và việc tiếp theo
+
+[M1 Implementation Report](artifacts/native/M1_IMPLEMENTATION_REPORT.md) có changes/commands/tests/resource/limits và GO/NO_GO; [M0 acceptance](artifacts/native/M0_ACCEPTANCE.json) giữ targeted handoff evidence. [PROGRESS](PROGRESS.md) ghi trạng thái hiện tại; foundation report cũ là lịch sử.
+
+Đề xuất GO để owner review controlled M1; **không tự nghiệm thu M1**,51 draft schemas chưa freeze. NO_GO real/untrusted input và M2 execution trong assignment hiện tại. Source PDF/historical artifacts giữ nguyên, không OCR/models/APIs/Gold/benchmark/commit/push. Bước sau cần owner giao và các gate tương ứng, không tự chuyển M2.

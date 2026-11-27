@@ -1,8 +1,6 @@
 # Adaptive Multi-tier OCR — kiến trúc, điều phối và kiểm chứng
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §§5–9; S1 §5; S4 A06–A10, A64–A67. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## 5. OCR chồng OCR: thiết kế nhiều tầng thích ứng
 
@@ -28,7 +26,7 @@
 5. Nếu consensus đủ, tiếp tục rules. Nếu khác, phân loại xung đột chữ số/dấu/đơn vị/cột/kỳ/hàng hoặc nguồn. Xung đột cấu trúc thì re-detect header/row/neighbor context trước khi crop nhỏ hơn.
 6. Escalate có giới hạn: crop lại từ raster, thay render DPI, thử ảnh gốc không lọc, engine độc lập hoặc parser khác; giữ tất cả candidates và lịch sử.
 7. CandidateRepair chỉ xét các ứng viên quan sát được của đúng cell, cùng semantic binding. Nếu đủ chứng cứ và các BLOCK liên quan đạt, ghi lý do; nếu chưa đủ, tạo ReviewCase hoặc PARTIAL/REJECTED. Không tự tạo số bằng tổng trừ.
-8. Publish fact được phép; fact bị block giữ trong quarantine, không cho Analytics lấy nhầm.
+8. Coordinator chỉ publish theo **FINANCIAL_KERNEL_DESIGN F.6 admission predicate** và DATA_MODEL D.3 transaction; fact bị block giữ quarantine. Support đủ cho candidate được chọn, không suy eligibility từ unique equation fit.
 
 ### 5.3 Routing theo trang, vùng, ô và mục tiêu câu hỏi
 
@@ -59,8 +57,8 @@
 
 | Thành phần | Lựa chọn ban đầu | Ghi chú |
 |---|---|---|
-| PDF parsing | pdfplumber/pdfminer.six | Kế thừa A65–A66; native text/geometry |
-| PDF raster | PDFium qua pypdfium2/Pillow; OpenCV khi cần | Cần pin package/license thật; không dùng PyMuPDF mặc định do quyết định cũ |
+| PDF parsing | pdfplumber/pdfminer.six | Ứng viên native text/geometry |
+| PDF raster | PDFium qua pypdfium2/Pillow; OpenCV khi cần | Cần pin package/license thật; đánh giá lựa chọn khác theo giấy phép và hiệu năng |
 | OCR chính | PaddleOCR PP-OCR mobile với model Latin có tiếng Việt | Candidate mặc định dev; không kết luận tốt nhất trước đo |
 | OCR thứ hai | Tesseract `vie`/`eng`, numeric crop profile | Lineage khác; thực nghiệm numeric-only và nhãn tiếng Việt |
 | Table baseline | Geometry/anchor rules + PP-StructureV3 theo yêu cầu | Không bắt toàn pipeline heavy chạy ở mỗi trang |
@@ -70,7 +68,7 @@
 | Advanced local OCR | PaddleOCR server; local PaddleOCR-VL khi được phép | Optional bundle, GPU nếu có; VLM không làm nguồn số duy nhất |
 | Parser thử nghiệm | MinerU, Surya, Table Transformer | Chưa nằm trong minimal install; chỉ đưa vào khi có lỗi và license/cost phù hợp |
 
-Kiểm tra tài liệu công khai ngày lập báo cáo: PaddleOCR có PP-OCRv5 multilingual Latin gồm tiếng Việt và đường triển khai local; PP-StructureV3 có pipeline phân tích tài liệu; RapidOCR có nhiều inference backend; Docling cho cấu hình OCR/layout/table structure riêng. Các điểm này xác nhận tính khả thi về năng lực, không chứng minh accuracy tài chính hay RAM của FinAgent. Nguồn kỹ thuật ở phụ lục. Không chốt release/model mới nhất, không mặc định giấy phép code bao phủ weights và transitive data.
+Những capability mô tả ở bảng là candidate hypotheses từ baseline; historical technical links ở PRE_PROJECT_REPORT §23.8 chưa được xác minh lại trong task này. Chưa có actual artifact/license/OS qualification, không xác nhận accuracy tài chính/RAM/capability hiện hành chỉ từ tên engine. Không chốt release/model mới nhất, không mặc định giấy phép code bao phủ weights và transitive data.
 
 ### 6.2 Engine selection là quyết định thực nghiệm, không theo marketing
 
@@ -78,7 +76,7 @@ Baseline dev: pdfplumber + PDFium + Paddle mobile + Tesseract + geometry. Thêm 
 
 ### 6.3 Registry cho model cục bộ (đề xuất)
 
-Tách `OcrEngineRegistry` khỏi `model-registry/1` của Gateway để không làm provider model registry gánh runtime OCR. Registry ghi engine_id, adapter_version, architecture/lineage group, model artifact SHA256, task capabilities (det/rec/layout/table), languages, supported device/backend, license/evidence, validated config, cold load profile, measured peak RSS/VRAM, supported OS, status candidate/qualified/disabled, test refs. Các status mới là schema nội bộ đề xuất, không thêm enum frozen cũ. Pin weights trong manifest, cấm remote model code mặc định, no auto-download khi xử lý hồ sơ. Model file không tin cậy cần định dạng an toàn và kiểm hash.
+Tách `OcrEngineRegistry` khỏi `model-registry/1` của Gateway để không làm provider model registry gánh runtime OCR. Registry ghi engine_id, adapter_version, architecture/lineage group, model artifact SHA256, task capabilities (det/rec/layout/table), languages, supported device/backend, license/evidence, validated config, cold load profile, measured peak RSS/VRAM, supported OS, status candidate/qualified/disabled, test refs. Các status mới là schema nội bộ đề xuất, chờ schema review. Pin weights trong manifest, cấm remote model code mặc định, no auto-download khi xử lý hồ sơ. Model file không tin cậy cần định dạng an toàn và kiểm hash.
 
 ---
 
@@ -100,7 +98,7 @@ Tách `OcrEngineRegistry` khỏi `model-registry/1` của Gateway để không l
 
 ### 7.1 Tiền xử lý ảnh thích ứng
 
-- Render theo page geometry; lưu kích thước raster thật, physical index, printed label, coordinate space; không gán bbox pixel theo nominal DPI một cách ngầm. Thử 300–400 DPI theo S1 cũ như cấu hình dev, đo trên phần cứng; DPI cao chỉ khi vùng nhỏ/ký tự cần, raster cap bảo vệ RAM.
+- Render theo page geometry; lưu kích thước raster thật, physical index, printed label, coordinate space; không gán bbox pixel theo nominal DPI một cách ngầm. Thử 300–400 DPI như cấu hình dev ứng viên, đo trên phần cứng; DPI cao chỉ khi vùng nhỏ/ký tự cần, raster cap bảo vệ RAM.
 - Phát hiện rotation 0/90/180/270, deskew có giới hạn và evidence. Không tự chọn 180° khi thiếu tín hiệu; ghi review. Giữ bản gốc, grayscale/threshold/denoise là biến thể không phá hủy. Tách mực đỏ/xanh hoặc mask chữ ký nếu giảm nhiễu, không xóa dấu/chữ số thật; đối chiếu ảnh gốc khi nghi ngờ.
 - Crop ưu tiên row/column context nếu nghi lệch semantic; crop từng ô khi structure đã ổn. Padding ghi lại; tránh crop mất ngoặc âm/dấu đầu/cuối. Cùng source cell có thể có nhiều crop variant, tất cả phải ánh xạ lại vùng nguồn.
 - Native PDF: kiểm ToUnicode/cid, glyph ngoài trang, baseline matrix, overlay, font tiếng Việt, số ký tự body; kiểm quality thực, không suy từ tên file. Geometry anchor theo normalized page frame; dùng inverse transform khi hiển thị citation.
@@ -126,11 +124,9 @@ Nối trang bằng statement family/template, tiêu đề tiếp theo, page orde
 
 Mỗi bảng có currency/unit/scale riêng; bảng giải trình triệu đồng khác main report đồng. Chỉ normalize khi có unit evidence; currency khác VND không tự chuyển. Chuẩn hóa value bằng integer/Decimal; không rounding trước validation. Định dạng tiếng Anh hoặc tài liệu song ngữ dùng locale đã xác định, không đoán dấu phân cách theo một số riêng lẻ.
 
-### 7.4 Case nguồn FPT và HPG để thiết kế regression
+### 7.4 Kịch bản regression cần xây dựng
 
-S1 §3 mô tả FPT riêng Q1/2026: scan, trang xoay ngang, cột current/prior, quý/lũy kế, mã TM, unit khác ở giải trình, holding và cổ tức, source conflict số cổ phiếu. S4 A50–A51 đính chính số đọc B02-23 và chênh tỷ giá; không lấy số cũ từ báo cáo chính thay số đã sửa trong hồ sơ. S4 §§19–20 mô tả HPG opening 01/01/2026 so với 31/12/2025, phân loại lại và reading error tại B01-320. Giữ literal ngày nguồn và basis; chỉ join fact khi bridge được duyệt. Các ca này là visible regression, không dùng để tune/calibrate hoặc coi là holdout. Không có PDF gốc trong lượt lập báo cáo nên chưa đối chiếu lại.
-
----
+Tạo fixture và mẫu thực có quyền sử dụng cho: scan xoay, cột kỳ hiện tại/so sánh và quý/lũy kế, mã thuyết minh, đơn vị khác nhau giữa bảng, holding/cổ tức, xung đột vốn góp–số cổ phiếu, sai một chữ số, chênh lệch phân loại, ngày opening khác ngày comparative và basis gross/net. Giữ literal nguồn và chỉ nối fact khi bridge có bằng chứng. Ca thực phải được người duyệt xác nhận trước khi dùng làm oracle; không đưa mẫu dev/regression vào holdout.
 
 ## 8. Tối ưu tài nguyên và OCR Orchestrator
 
@@ -178,7 +174,7 @@ S1 §3 mô tả FPT riêng Q1/2026: scan, trang xoay ngang, cột current/prior,
 
 ### 8.4 Cache, idempotency và invalidation
 
-Cache key tối thiểu gồm tenant_id, effective tier, document SHA256 + source revision, physical page/region/crop, original geometry + preprocess transform/version, DPI thực, engine/weights hash/adapter/backend/options, pipeline stage version. Artifact chuẩn hóa thêm locale, unit and column binding, template version; validation thêm ruleset; analytics thêm snapshot + ratio definition/policy/pack/options; retrieval thêm index version/ACL. Cache hit vẫn kiểm permission/tier và source revision, không nâng trust. OCR output cache chỉ là observations, không tự động approved facts. LRU/size quota riêng cho raster, model cache, result cache. Giữ raw evidence cần cho provenance, không purge cache nhầm thành xóa tài liệu nguồn. Review/restatement làm invalidation downstream theo refs, giữ run cũ bất biến. Purge tombstone chặn cả cache stale.
+Cache key tối thiểu gồm tenant_id, effective tier, document SHA256 + source revision, physical page/region/crop, original geometry + preprocess transform/version, DPI thực, engine/weights hash/adapter/backend/options, pipeline stage version. Artifact chuẩn hóa thêm locale, unit and column binding, template version; validation thêm ruleset; analytics thêm snapshot + ratio definition/policy/pack/options; retrieval thêm index version/ACL. Cache hit vẫn kiểm permission/tier và source revision, không nâng trust. OCR output cache chỉ là observations, không tự động approved facts. LRU/size quota riêng cho raster, model cache, result cache. Giữ raw evidence cần cho provenance, không purge cache nhầm thành xóa tài liệu nguồn. Review/restatement làm invalidation downstream theo refs, giữ run trước đó bất biến. Purge tombstone chặn cả cache stale.
 
 ### 8.5 Chế độ triển khai (profile, không phải trust mode)
 
@@ -221,16 +217,16 @@ canonical.publish_only_eligible(bundle, expected_revision, ctx)
 
 ### 9.1 Quality vector và hạng bằng chứng
 
-Không cộng một weighted score tùy ý rồi cho pass. QualityVector giữ độc lập: source integrity, geometry/column quality, raw format, unit/period/scope binding, engine confidence theo từng lineage, consensus, applicable rule outcomes, completeness, source conflicts, human review. Confidence của engine là tín hiệu ML, không là xác suất fact đúng. Chưa calibration thì giữ raw scores và reason, không báo “99% chắc chắn”.
+Eligibility predicate có một owner tại FINANCIAL_KERNEL_DESIGN F.6; bảng A–D dưới đây chỉ quality summary, không admission algorithm thứ hai. Không cộng một weighted score tùy ý rồi cho pass. QualityVector giữ độc lập: source integrity, geometry/column quality, raw format, unit/period/scope binding, engine confidence theo từng lineage, consensus, applicable rule outcomes, completeness, source conflicts, human review. Confidence của engine là tín hiệu ML, không là xác suất fact đúng. Chưa calibration thì giữ raw scores và reason, không báo “99% chắc chắn”.
 
 | Hạng | Điều kiện đề xuất thận trọng | Eligibility |
 |---|---|---|
 | A | Native sạch có structure/semantic proof, hoặc OCR có đường độc lập và kiểm chứng kế toán/nguồn mạnh, hoặc review có evidence; mọi BLOCK liên quan đã đạt, không conflict chưa giải quyết | Eligible theo fact + policy; không đồng nghĩa audited |
 | B | >=2 đường OCR độc lập khớp typed value/source semantics; format/geometry/metadata đạt, không BLOCK hoặc conflict; có thể chưa có đẳng thức áp dụng | Eligible khi dependency đủ và mode cho phép |
-| C | Single source/thiếu corroboration; format có thể hợp lệ nhưng chưa đủ evidence | Strict chặn; Useful chỉ hiện raw chưa xác minh, không ratio/score |
+| C | Single source/thiếu corroboration; format có thể hợp lệ nhưng chưa đủ evidence | Chỉ source viewer/review có quyền; mọi mode cấm financial claim/Kernel |
 | D | Xung đột chưa phân xử, format/metadata sai, BLOCK, thiếu evidence thiết yếu | Chặn tất cả mode |
 
-Định nghĩa này cụ thể hóa A06–A08. Nếu có conflict source đã chứng minh đúng là bất nhất của tài liệu, giữ source values và issue; chỉ cho sử dụng fact ở task không phụ thuộc conflict khi rule/policy cho phép. Không coi human_verified là xác nhận chất lượng kế toán.
+Nếu có conflict source đã chứng minh đúng là bất nhất của tài liệu, giữ source values và issue; chỉ cho sử dụng fact ở task không phụ thuộc conflict khi rule/policy cho phép. Không coi human_verified là xác nhận chất lượng kế toán.
 
 ### 9.2 Phân loại lỗi và cách recovery
 
@@ -253,7 +249,7 @@ Ví dụ giả lập (đơn vị thống nhất): total assets A=10.500, liabili
 
 ### 9.4 Human review và canonical publication
 
-ReviewCase hiển thị source crop, trang gốc, header/neighbor cells, raw readings, engine versions, unit/period, rule issues, reason. Quyết định confirm_reading, correct_reading, acknowledge_source_conflict hoặc yêu cầu bổ sung evidence; không tự bấm hộ người duyệt. Ghi reviewer principal, timestamp, reason, expected revision, decision digest/idempotency. Hai concurrent review khác revision → conflict/409. Sau review, validator chạy lại và tạo revision append-only, không sửa trực tiếp snapshot cũ. Human correction xác nhận “đọc đúng nguồn”, không biến source inconsistency thành PASS. Nếu không có người duyệt thì giữ WAITING_REVIEW/PARTIAL, Agent trả thiếu dữ liệu. Gold reviewer và runtime reviewer là hai workflow khác; runtime corrections chỉ là candidate cho benchmark, không tự thành Gold.
+ReviewCase hiển thị source crop, trang gốc, header/neighbor cells, raw readings, engine versions, unit/period, rule issues, reason. Quyết định confirm_reading, correct_reading, acknowledge_source_conflict hoặc yêu cầu bổ sung evidence; không tự bấm hộ người duyệt. Ghi reviewer principal, timestamp, reason, expected revision, decision digest/idempotency. Hai concurrent review khác revision → conflict/409. Sau review, validator chạy lại và tạo revision append-only, không sửa trực tiếp snapshot trước đó. Human correction xác nhận “đọc đúng nguồn”, không biến source inconsistency thành PASS. Nếu không có người duyệt thì giữ WAITING_REVIEW/PARTIAL, Agent trả thiếu dữ liệu. Gold reviewer và runtime reviewer là hai workflow khác; runtime corrections chỉ là candidate cho benchmark, không tự thành Gold.
 
 ---
 
@@ -287,10 +283,42 @@ T0 native không phải OCR; T2 structure là capability bổ trợ; T3 independ
 | Đẳng thức lệch | tìm conflict dependency, đọc lại cả total và leaf cần thiết | bounded candidate solver, không sinh residual |
 | Hai đường đọc đồng thuận nhưng metadata sai | kiểm đúng unit/period/role trước | review metadata, không nâng hạng |
 | Đã đọc đúng nguồn nhưng báo cáo mâu thuẫn | giữ observations và source conflict | block affected task hoặc WARN khi có bridge |
-| OOM/model unavailable | thu hồi lease, hạ batch/đổi eligible backend | partial + review; không giảm trust policy |
+| OOM/model unavailable | fence attempt, stop/kill worker và reconcile allocation trước release theo O.5; hạ batch/đổi eligible backend | partial + review; không giảm trust policy |
 
 Mỗi plan có `attempt_fingerprint` gồm source region + transform + model artifact/options + purpose. Không lặp fingerprint trừ transient retry budget. Recovery không có tiến bộ nếu không thêm candidate mới, cải thiện geometry/semantic evidence hoặc giải quyết issue. Kết thúc `resolved`, `unresolved`, `budget exhausted`, `policy denied`, `source missing` là outcomes logic; không tự thêm closed enum. Không dùng confidence raw làm cutoff admission. Đọc lại vùng ảnh luôn giữ original crop và inverse mapping. Mọi candidate kể cả loại bỏ phải truy vết.
 
 ### O.3 Chương trình triển khai và đo tối ưu
 
 M1 chỉ native + rendering. M2 tích hợp một primary mobile và Tesseract independently; chạy smoke trên ảnh thật có quyền, đo cold/warm từng adapter, exact numeric fixtures, sign/mark/crop, timeout. M3 repair/review cùng Validator. M6 chỉ thêm T2/T4 nếu dev ablation chứng minh lợi ích. So B3/B4 trên cùng tập, same policy và hardware; báo peak total RSS, peak VRAM, CPU time, wall latency, engine attempts, cache hit, review count, admitted coverage, exactness, silent errors. Tối ưu không được tăng lỗi không cờ hoặc giảm chất lượng/coverage ngoài biên đã duyệt. Kết quả profile và license còn NOT_RUN; không khẳng định engine nào thắng trước số đo.
+
+### O.4 Composed rendering và source coverage contract
+
+Nguồn chính của `RenderProvenance`; coordinate primitive ở DATA_MODEL D.2. Input là exact source revision/page/box + server-owned render options. Output phân biệt `composed_page_raster` (PDF graphics, masks, transparency, text và clipping đã compose) với `extracted_image_plane` (xref/occurrence riêng, không tương đương page). PreparedPage mặc định dùng composed source; tối ưu từ plane chỉ được dùng khi chứng minh coverage/context/parity và vẫn giữ original composite cho review.
+
+Ghi source hash/page, media/crop/clip boxes, raw PDF rotation, display orientation, printed label tách physical index; composition renderer/version/options, image occurrence/mask/placement refs nếu inspect được (không giả metadata encoder), source coverage polygon/clipped flags, actual raster width/height/channels/stride, forward/inverse transform và derivative hashes. Không suy kích thước từ nominal DPI. Missing composition detail ghi unknown, không fabricate xref lineage; không đủ chứng minh coverage thì không dùng optimized plane path.
+
+Ba trường khác nghĩa: embedded DPI metadata do nguồn khai; placement-derived sampling density tính từ pixel dimensions và actual PDF placement (x/y, transform-aware); requested/effective render DPI là sampling của renderer. Không trường nào tự chứng minh optical scanner detail. Upscale/resample/DPI cao hơn không tạo source detail mới hoặc independence mới. Các plane/softmask/crop/preprocessed variants cùng source giữ ancestry, không thành votes. Image-plane path bỏ màu/stamp/sign/headers hoặc clipping không rõ → quay lại composed render/review, không erase nguồn.
+
+Acceptance M1/M2: layered+mask fixture, bbox vượt page/nonzero crop, rotations 0/90/180/270 + deskew, inverse roundtrip/clipped coverage, actual dims; signature-only không native financial content; positive native fixture riêng. Không hard-code page offset/bbox/layout của dev reference. Context row/column/subtable theo DATA_MODEL D.5, không chỉ column binding §7.2.
+
+### O.5 Artifact qualification, resource envelope và finite recovery
+
+OCR Registry phân biệt candidate/qualified/disabled. Candidate tên package không có quyền chạy production. `ArtifactIdentity` gồm code adapter/runtime/backend/version, detector/recognizer/structure component hashes, exact weights/checkpoint ancestry, language/dictionary/preprocess versions, license/rights scope, OS/arch/device capability và provenance. Missing ancestor → independence UNPROVEN. Paddle weights qua RapidOCR/ONNX vẫn cùng recognizer ancestry; structure tool nhúng recognizer phải khai báo. Cache preserve origin reading IDs và ancestry, không cấp fresh independent identity.
+
+Qualified chỉ cho exact bundle+OS/backend/profile đã có hash/rights/compatibility review và real offline adapter smoke, geometry/sign/mark/batch mapping/independence tests + resource/fault evidence. Owner qualification record chỉ rõ tested scope; không suy capability OS/GPU khác. Rights revoked/hash mismatch → disabled/quarantined, no auto download/replacement. Candidate Paddle Mobile/Tesseract chưa qualified; M2 mới chứng minh, M6 mới optional structural/advanced. Native/PDF dependency và model artifact review tách riêng.
+
+`ResourceEnvelope` tổng hợp theo device/process tree/tenant/job: model resident (count shared resident một lần), incremental active job allocation, decoded/raster buffers + copies/preprocessing/IPC, batch/work queue/cache/temp disk, threads/CPU slots, RAM/VRAM/headroom và aggregate in-flight pixels. Reservation atomic ở single local manager ban đầu; không mỗi worker tự cấp toàn RAM. Estimate không là đo thực; enforce OS hard bounds theo SECURITY S.5, reconcile measured peaks, underestimation/OOM → bounded downgrade batch/concurrency hoặc fail/review, không hạ evidence/trust. Cap queue/jobs và admission fairness, không chỉ per-image cap.
+
+Lease gắn owner, job/stage/attempt, monotonic fencing epoch, resource amount, expiry/heartbeat/cancel status. Worker không được tự gia hạn hoặc reclaim lease; manager cấp/refcount/release idempotently. Expired/killed/late owner result bị fence theo ARCHITECTURE §11.6; lease expiry không có nghĩa memory đã reclaim, giữ accounting cho resident process tới khi OS confirms termination/release. Không evict model đang có active refs. GPU optional; nếu không fit independent path thì partial/review, không single-reading A/B.
+
+Candidate repair profile phải giới hạn max cells/candidates per cell, total candidate states, graph nodes/edges, attempts/new configurations, pixels, memory và search deadline; từng bound/version ghi vào proposal. Search enumeration chỉ từ observed candidates, deterministic order/fingerprint. Exhausted/truncated → search_complete=false, uniqueness=UNPROVEN, không admit qua “unique solution”. Complete unique equality solution **vẫn cần** support predicate FINANCIAL F.6. No-progress hoặc source inconsistency đã xác nhận → stop/review; budget không reset qua ID/cache/backend khác. Numeric caps/resource values chưa approved hoặc measured; M2/M6 chọn bằng profile, không quảng cáo performance từ design.
+
+### O.6 M1 native renderer và pre-engine handoff
+
+[PDFium adapter](../src/finagent/native_pdf.py) dùng pypdfium2==5.15.2 và Pillow==13.0.0 cho controlled synthetic M1: glyph/font/source geometry, words/lines/reading-order candidates, annotations, image occurrences/matrix/sampling, page/document/region routing, composed rendering và source crop. PDFium calls chỉ trong single-use process; không dùng concurrent threads. Native body phải có geometry/structure; signature/annotation text, hidden render mode và nested Form geometry chưa resolve không được coi native financial evidence.
+
+Native/scanned/hybrid/ambiguous/unsupported decisions có source/page/region evidence refs, reason codes, required capabilities và extraction plan. Overlapping image planes được coalesce thành vùng composed; OCR requirement hiện conservative ở page CropBox. Soft mask/transparency/clipping được PDFium compose và kiểm bằng pixel oracle synthetic, không chọn largest image. Individual image clip-path/soft-mask metadata chưa reconstruct độc lập; occurrence.clipping=unknown giữ rõ. Nested Form geometry route UNSUPPORTED + composed OCR/review requirement. Hidden text route AMBIGUOUS; không khẳng định tìm hết mọi overlay/occlusion.
+
+[OcrRequirement](../src/finagent/contracts/native.py) giữ exact source/page/region/composed raster hash/dims/coverage/transform, item/task/attempt/context/budget/reasons/capabilities. engine_available=false, status NEEDS_OCR; không tạo OcrAdapter/OcrReading giả và không selected-engine task khi chưa có engine. M2 sẽ kiểm lại current auth/current attempt/rights/storage/isolation/engine qualification trước dispatch; M1 handoff không cấp quyền thực thi hoặc A/B support.
+
+Sampling/provenance và tolerance theo DATA_MODEL D.10. [RESOURCE_PROFILE](../artifacts/native/RESOURCE_PROFILE.json) là actual stage/process-tree measurements trên tiny authored PDFs, không OCR benchmark hay optimum concurrency profile. CPU-first, GPU unused. Chưa model download, Paddle/Tesseract/Orchestrator/Model Registry qualification hoặc M2 execution.

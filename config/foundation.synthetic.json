@@ -1,0 +1,65 @@
+{
+  "bundle": {
+    "schema_version": "0.1.0",
+    "bundle_id": "foundation-synthetic",
+    "version": "0.1.0",
+    "numeric_profiles": [
+      {
+        "profile_id": "synthetic-numeric-v1",
+        "version": "0.1.0",
+        "purpose": "synthetic",
+        "max_integer_digits": 24,
+        "precision": 28,
+        "max_scale": 8,
+        "max_abs": "999999999999999999999999",
+        "max_token_chars": 128,
+        "division_scale": 6,
+        "calculation_rounding": "HALF_EVEN",
+        "display_scale": 2,
+        "display_rounding": "HALF_UP"
+      }
+    ],
+    "backends": [
+      {
+        "backend_id": "synthetic-backend",
+        "version": "0.1.0",
+        "device": "cpu",
+        "os": "win32",
+        "architecture": "AMD64"
+      }
+    ],
+    "artifacts": [
+      {
+        "artifact_id": "synthetic-artifact",
+        "component": "recognizer",
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "architecture": "synthetic-recognizer",
+        "version": "0.1.0",
+        "lineage_roots": [
+          "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "synthetic-authored-metadata",
+        "rights_status": "DEVELOPMENT_ONLY",
+        "source_ref": "synthetic-not-a-real-model"
+      }
+    ],
+    "engines": [
+      {
+        "engine_id": "synthetic-engine",
+        "version": "0.1.0",
+        "backend_id": "synthetic-backend",
+        "artifact_ids": [
+          "synthetic-artifact"
+        ],
+        "capabilities": [
+          "recognize"
+        ],
+        "status": "candidate",
+        "qualification_ref": null
+      }
+    ]
+  },
+  "content_sha256": "887e2489bd947e10419dea99e25224dc48256bf28c4f80253c637f182cb93b02"
+}

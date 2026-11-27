@@ -1,0 +1,26 @@
+{
+  "$id": "urn:finagent:m0:IntegerValue:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "integer",
+      "default": "integer",
+      "title": "Kind",
+      "type": "string"
+    },
+    "value": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^-?(0|[1-9][0-9]*)$",
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "value"
+  ],
+  "title": "IntegerValue",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

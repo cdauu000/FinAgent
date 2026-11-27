@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:SourceRef:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "byte_length": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Byte Length",
+      "type": "integer"
+    },
+    "document_id": {
+      "$ref": "#/$defs/DocumentId"
+    },
+    "revision_id": {
+      "$ref": "#/$defs/RevisionId"
+    },
+    "sha256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "source_id": {
+      "$ref": "#/$defs/SourceId"
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/TenantId"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "document_id",
+    "source_id",
+    "revision_id",
+    "sha256",
+    "byte_length"
+  ],
+  "title": "SourceRef",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

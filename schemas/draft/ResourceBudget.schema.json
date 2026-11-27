@@ -1,0 +1,75 @@
+{
+  "$id": "urn:finagent:m0:ResourceBudget:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cache_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Cache Bytes",
+      "type": "integer"
+    },
+    "cpu_slots": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Cpu Slots",
+      "type": "integer"
+    },
+    "max_attempts": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max Attempts",
+      "type": "integer"
+    },
+    "max_batch_items": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max Batch Items",
+      "type": "integer"
+    },
+    "max_inflight_pixels": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max Inflight Pixels",
+      "type": "integer"
+    },
+    "max_threads": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Max Threads",
+      "type": "integer"
+    },
+    "ram_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Ram Bytes",
+      "type": "integer"
+    },
+    "temp_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Temp Bytes",
+      "type": "integer"
+    },
+    "vram_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Vram Bytes",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "ram_bytes",
+    "vram_bytes",
+    "temp_bytes",
+    "cache_bytes",
+    "cpu_slots",
+    "max_threads",
+    "max_inflight_pixels",
+    "max_batch_items",
+    "max_attempts"
+  ],
+  "title": "ResourceBudget",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "DecimalValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "decimal",
+          "default": "decimal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "maximum": 1024,
+          "minimum": 0,
+          "title": "Scale",
+          "type": "integer"
+        },
+        "value": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "scale"
+      ],
+      "title": "DecimalValue",
+      "type": "object"
+    },
+    "IntegerValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "integer",
+          "default": "integer",
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^-?(0|[1-9][0-9]*)$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "IntegerValue",
+      "type": "object"
+    },
+    "SourceNumber": {
+      "additionalProperties": false,
+      "properties": {
+        "display_increment": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Increment"
+        },
+        "issue_code": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issue Code"
+        },
+        "mark": {
+          "enum": [
+            "NUMERIC",
+            "DASH",
+            "BLANK",
+            "MISSING",
+            "UNREADABLE",
+            "INVALID",
+            "N_A"
+          ],
+          "title": "Mark",
+          "type": "string"
+        },
+        "precision_kind": {
+          "enum": [
+            "exact",
+            "rounded",
+            "unknown"
+          ],
+          "title": "Precision Kind",
+          "type": "string"
+        },
+        "presence": {
+          "enum": [
+            "PRESENT",
+            "EXPLICIT_ZERO",
+            "NEGATIVE",
+            "ABSENT"
+          ],
+          "title": "Presence",
+          "type": "string"
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Raw Text"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IntegerValue"
+            },
+            {
+              "$ref": "#/$defs/DecimalValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "mark",
+        "presence",
+        "raw_text",
+        "value",
+        "precision_kind",
+        "display_increment"
+      ],
+      "title": "SourceNumber",
+      "type": "object"
+    }
+  },
+  "$id": "urn:finagent:m1:NormalizedToken:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "number": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SourceNumber"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "raw_text": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Raw Text"
+    },
+    "reasons": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "role": {
+      "enum": [
+        "amount",
+        "ratio",
+        "count",
+        "date",
+        "duration",
+        "statement_code",
+        "note_reference",
+        "header",
+        "footer",
+        "metadata",
+        "unknown",
+        "per_share"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "NUMERIC",
+        "MARK",
+        "METADATA",
+        "INVALID",
+        "AMBIGUOUS",
+        "UNSUPPORTED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "raw_text",
+    "role",
+    "status",
+    "number",
+    "reasons"
+  ],
+  "title": "NormalizedToken",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

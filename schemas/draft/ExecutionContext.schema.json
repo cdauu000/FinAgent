@@ -1,0 +1,108 @@
+{
+  "$defs": {
+    "Deadline": {
+      "additionalProperties": false,
+      "properties": {
+        "clock_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Clock Id",
+          "type": "string"
+        },
+        "monotonic_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Monotonic Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clock_id",
+        "monotonic_ms"
+      ],
+      "title": "Deadline",
+      "type": "object"
+    },
+    "PolicyRef": {
+      "description": "Pinned semantic policy reference.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PolicyRef",
+      "type": "string"
+    },
+    "PrincipalId": {
+      "description": "Authenticated principal reference; not authentication proof.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PrincipalId",
+      "type": "string"
+    },
+    "RequestId": {
+      "description": "Request correlation identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RequestId",
+      "type": "string"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:ExecutionContext:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authorizer_ref": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Authorizer Ref",
+      "type": "string"
+    },
+    "deadline": {
+      "$ref": "#/$defs/Deadline"
+    },
+    "principal_id": {
+      "$ref": "#/$defs/PrincipalId"
+    },
+    "request_id": {
+      "$ref": "#/$defs/RequestId"
+    },
+    "semantic_policy": {
+      "$ref": "#/$defs/PolicyRef"
+    },
+    "source_tier": {
+      "enum": [
+        "public",
+        "private",
+        "strict_private"
+      ],
+      "title": "Source Tier",
+      "type": "string"
+    },
+    "tenant_id": {
+      "$ref": "#/$defs/TenantId"
+    }
+  },
+  "required": [
+    "tenant_id",
+    "principal_id",
+    "request_id",
+    "semantic_policy",
+    "authorizer_ref",
+    "source_tier",
+    "deadline"
+  ],
+  "title": "ExecutionContext",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

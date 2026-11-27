@@ -1,0 +1,35 @@
+{
+  "$id": "urn:finagent:m1:LocaleProfile:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "locale": {
+      "enum": [
+        "vi-VN",
+        "en-US"
+      ],
+      "title": "Locale",
+      "type": "string"
+    },
+    "parentheses_negative": {
+      "default": true,
+      "title": "Parentheses Negative",
+      "type": "boolean"
+    },
+    "purpose": {
+      "default": "development",
+      "enum": [
+        "development",
+        "synthetic"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    }
+  },
+  "required": [
+    "locale"
+  ],
+  "title": "LocaleProfile",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

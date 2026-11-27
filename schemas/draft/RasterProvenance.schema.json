@@ -1,0 +1,497 @@
+{
+  "$defs": {
+    "Affine": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "A",
+          "type": "number"
+        },
+        "b": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "B",
+          "type": "number"
+        },
+        "c": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "C",
+          "type": "number"
+        },
+        "d": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "D",
+          "type": "number"
+        },
+        "e": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "E",
+          "type": "number"
+        },
+        "f": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "F",
+          "type": "number"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "title": "Affine",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "PageId": {
+      "description": "Page identity, independent of the printed page label.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PageId",
+      "type": "string"
+    },
+    "PageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "$ref": "#/$defs/PageId"
+        },
+        "physical_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Physical Index",
+          "type": "integer"
+        },
+        "physical_number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Physical Number",
+          "type": "integer"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "page_id",
+        "physical_index",
+        "physical_number"
+      ],
+      "title": "PageRef",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "Point",
+      "type": "object"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_length": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "$ref": "#/$defs/SourceId"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/TenantId"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "document_id",
+        "source_id",
+        "revision_id",
+        "sha256",
+        "byte_length"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:RasterProvenance:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "channels": {
+      "maximum": 4,
+      "minimum": 1,
+      "title": "Channels",
+      "type": "integer"
+    },
+    "clip_box": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Box"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "clip_reason": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Clip Reason"
+    },
+    "clipped": {
+      "title": "Clipped",
+      "type": "boolean"
+    },
+    "composition_refs": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "title": "Composition Refs",
+      "type": "array"
+    },
+    "composition_status": {
+      "enum": [
+        "recorded",
+        "unknown"
+      ],
+      "title": "Composition Status",
+      "type": "string"
+    },
+    "embedded_dpi_x": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Embedded Dpi X"
+    },
+    "embedded_dpi_y": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Embedded Dpi Y"
+    },
+    "height": {
+      "maximum": 1000000,
+      "minimum": 1,
+      "title": "Height",
+      "type": "integer"
+    },
+    "image_occurrences": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "title": "Image Occurrences",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "composed_page_raster",
+        "extracted_image_plane",
+        "resampled_raster"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "page": {
+      "$ref": "#/$defs/PageRef"
+    },
+    "parent_raster_hash": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Raster Hash"
+    },
+    "placement_ppi_x": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Placement Ppi X"
+    },
+    "placement_ppi_y": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "maximum": 1000000000.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Placement Ppi Y"
+    },
+    "raster_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Raster Id",
+      "type": "string"
+    },
+    "raster_space": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Raster Space",
+      "type": "string"
+    },
+    "render_dpi_x": {
+      "exclusiveMinimum": 0,
+      "maximum": 1000000000.0,
+      "title": "Render Dpi X",
+      "type": "number"
+    },
+    "render_dpi_y": {
+      "exclusiveMinimum": 0,
+      "maximum": 1000000000.0,
+      "title": "Render Dpi Y",
+      "type": "number"
+    },
+    "sha256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "source_coverage": {
+      "$ref": "#/$defs/Box"
+    },
+    "source_coverage_polygon": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Point"
+          },
+          "maxItems": 64,
+          "minItems": 3,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Coverage Polygon"
+    },
+    "source_space": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Source Space",
+      "type": "string"
+    },
+    "stride_bytes": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Stride Bytes",
+      "type": "integer"
+    },
+    "transform": {
+      "$ref": "#/$defs/Affine"
+    },
+    "width": {
+      "maximum": 1000000,
+      "minimum": 1,
+      "title": "Width",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "raster_id",
+    "page",
+    "kind",
+    "sha256",
+    "width",
+    "height",
+    "channels",
+    "stride_bytes",
+    "render_dpi_x",
+    "render_dpi_y",
+    "embedded_dpi_x",
+    "embedded_dpi_y",
+    "placement_ppi_x",
+    "placement_ppi_y",
+    "source_space",
+    "raster_space",
+    "transform",
+    "source_coverage",
+    "clipped",
+    "composition_status",
+    "composition_refs",
+    "image_occurrences"
+  ],
+  "title": "RasterProvenance",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

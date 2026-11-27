@@ -1,0 +1,59 @@
+{
+  "$id": "urn:finagent:m1:NativeLimits:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "max_glyphs_per_page": {
+      "default": 30000,
+      "maximum": 30000,
+      "minimum": 1,
+      "title": "Max Glyphs Per Page",
+      "type": "integer"
+    },
+    "max_objects_per_page": {
+      "default": 4096,
+      "maximum": 4096,
+      "minimum": 1,
+      "title": "Max Objects Per Page",
+      "type": "integer"
+    },
+    "max_output_bytes": {
+      "default": 12000000,
+      "maximum": 12000000,
+      "minimum": 1,
+      "title": "Max Output Bytes",
+      "type": "integer"
+    },
+    "max_pages": {
+      "default": 32,
+      "maximum": 32,
+      "minimum": 1,
+      "title": "Max Pages",
+      "type": "integer"
+    },
+    "max_raster_pixels": {
+      "default": 8000000,
+      "maximum": 8000000,
+      "minimum": 1,
+      "title": "Max Raster Pixels",
+      "type": "integer"
+    },
+    "max_source_bytes": {
+      "default": 8000000,
+      "maximum": 8000000,
+      "minimum": 1,
+      "title": "Max Source Bytes",
+      "type": "integer"
+    },
+    "render_dpi": {
+      "default": 96,
+      "maximum": 300,
+      "minimum": 36,
+      "title": "Render Dpi",
+      "type": "integer"
+    }
+  },
+  "title": "NativeLimits",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

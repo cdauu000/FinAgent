@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    }
+  },
+  "$id": "urn:finagent:m0:CoordinateSpace:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bounds": {
+      "$ref": "#/$defs/Box"
+    },
+    "orientation": {
+      "enum": [
+        "original",
+        "display",
+        "raster"
+      ],
+      "title": "Orientation",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "top_left",
+        "bottom_left"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "space_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Space Id",
+      "type": "string"
+    },
+    "unit": {
+      "enum": [
+        "pdf_point",
+        "pixel"
+      ],
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "space_id",
+    "unit",
+    "orientation",
+    "origin",
+    "bounds"
+  ],
+  "title": "CoordinateSpace",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

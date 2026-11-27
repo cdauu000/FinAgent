@@ -1,0 +1,240 @@
+{
+  "$defs": {
+    "AttemptId": {
+      "description": "Physical attempt identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "AttemptId",
+      "type": "string"
+    },
+    "AttemptRef": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "lease_id": {
+          "$ref": "#/$defs/LeaseId"
+        },
+        "owner_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Owner Id",
+          "type": "string"
+        },
+        "source_revision": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "task_id",
+        "attempt_id",
+        "epoch",
+        "lease_id",
+        "owner_id",
+        "source_revision"
+      ],
+      "title": "AttemptRef",
+      "type": "object"
+    },
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "LeaseId": {
+      "description": "Resource lease reference, not an allocation authority.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "LeaseId",
+      "type": "string"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_length": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "$ref": "#/$defs/SourceId"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/TenantId"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "document_id",
+        "source_id",
+        "revision_id",
+        "sha256",
+        "byte_length"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "TaskId": {
+      "description": "Logical task identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TaskId",
+      "type": "string"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m1:JobRecord:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attempt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AttemptRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    },
+    "job_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "request_hash": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Request Hash",
+      "type": "string"
+    },
+    "result_sha256": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Result Sha256"
+    },
+    "revision": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "source": {
+      "$ref": "#/$defs/SourceRef"
+    },
+    "stage": {
+      "enum": [
+        "INGESTED",
+        "NATIVE"
+      ],
+      "title": "Stage",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "QUEUED",
+        "RUNNING",
+        "COMPLETED",
+        "PARTIAL",
+        "FAILED",
+        "CANCELLED"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "job_id",
+    "source",
+    "request_hash",
+    "revision",
+    "stage",
+    "state",
+    "attempt"
+  ],
+  "title": "JobRecord",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

@@ -1,0 +1,35 @@
+{
+  "numeric_cases": {
+    "large-integer": {
+      "value": "9007199254740993"
+    },
+    "exact-sum": {
+      "value": "1234.75"
+    },
+    "negative-product": {
+      "value": "-5.00"
+    },
+    "inexact-division": {
+      "value": "0.333333",
+      "inexact": true
+    }
+  },
+  "geometry_cases": {
+    "r0": [
+      20,
+      30
+    ],
+    "r90": [
+      70,
+      20
+    ],
+    "r180": [
+      180,
+      70
+    ],
+    "r270": [
+      30,
+      180
+    ]
+  }
+}

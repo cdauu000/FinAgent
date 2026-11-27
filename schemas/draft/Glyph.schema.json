@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    }
+  },
+  "$id": "urn:finagent:m1:Glyph:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "administrative": {
+      "title": "Administrative",
+      "type": "boolean"
+    },
+    "bbox": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Box"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "font_name": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Font Name"
+    },
+    "font_size": {
+      "maximum": 1000000000.0,
+      "minimum": 0,
+      "title": "Font Size",
+      "type": "number"
+    },
+    "glyph_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Glyph Id",
+      "type": "string"
+    },
+    "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+    },
+    "index": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "title": "Index",
+      "type": "integer"
+    },
+    "raw_text": {
+      "maxLength": 4,
+      "title": "Raw Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "glyph_id",
+    "index",
+    "raw_text",
+    "bbox",
+    "font_name",
+    "font_size",
+    "hidden",
+    "administrative"
+  ],
+  "title": "Glyph",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

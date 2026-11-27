@@ -1,0 +1,129 @@
+{
+  "version": "0.1.0",
+  "origin": "authored synthetic PDF objects/xref; stdlib writer",
+  "rights": "project-authored test fixtures; no real financial document content",
+  "split": "development/regression",
+  "gold": false,
+  "holdout": false,
+  "oracle": "hand-authored strings and ISO crop/rotation arithmetic; alpha 128/255 pixel composition",
+  "expected_rows": [
+    [
+      "Code",
+      "Item",
+      "Value"
+    ],
+    [
+      "001",
+      "Cash",
+      "1.234"
+    ],
+    [
+      "001",
+      "Cash",
+      "(250)"
+    ],
+    [
+      "",
+      "Other",
+      "0"
+    ]
+  ],
+  "expected_pixels": {
+    "outside_clip": [
+      0,
+      0,
+      255
+    ],
+    "inside_clip": [
+      0,
+      128,
+      127
+    ]
+  },
+  "records": [
+    {
+      "path": "native.pdf",
+      "sha256": "7593a832c6cab248568d734f5bc0f6d9282355f1619d9624b37ad4932f0c4e64",
+      "bytes": 1029
+    },
+    {
+      "path": "scan.pdf",
+      "sha256": "dc626627699f5c58d27ebb19bfcc787b3d9d264dd083979433f4853d2f43714a",
+      "bytes": 1356
+    },
+    {
+      "path": "mixed.pdf",
+      "sha256": "ef1ee21a9bc92cce3d9c52707ac54bb63fcfac1d3a3e61641a3387e33e6fc89c",
+      "bytes": 1756
+    },
+    {
+      "path": "signature.pdf",
+      "sha256": "d298d74062c4e91b8b0cc2c0cec34cef85cc387c5ebbf962b90a75442e282f07",
+      "bytes": 1539
+    },
+    {
+      "path": "hidden.pdf",
+      "sha256": "38d14d7fc715b5d3e0edc7d4b7fa421218240b27a882ba949d05f65440cdfee8",
+      "bytes": 1411
+    },
+    {
+      "path": "truncated.pdf",
+      "sha256": "4079ead1056e5dd1f4187f02d54d127611046c3310753e5eccb41c0acbfec9ba",
+      "bytes": 34
+    },
+    {
+      "path": "malformed.pdf",
+      "sha256": "5f4213ff6f0389645ac3c3ada008d62427c1a202330021f9713f1a6b3a049567",
+      "bytes": 30
+    },
+    {
+      "path": "form.pdf",
+      "sha256": "f22e665e6c56f98dce42ac8c033e912c1d87c8e595ca2b2331833d2065ee44df",
+      "bytes": 865
+    },
+    {
+      "path": "metadata.pdf",
+      "sha256": "6b68e4bad5be6c43b1ea7352e58563b280986c4f2e7e184e9c4e96501c13dcea",
+      "bytes": 887
+    },
+    {
+      "path": "password.pdf",
+      "sha256": "8c463b8f53b07fe067e9a4db86573d5fbef382f06d7d59748c0f0896dd1f6e50",
+      "bytes": 1347
+    },
+    {
+      "path": "multipage.pdf",
+      "sha256": "db252e8f500fee4b915865496c72021baca48be9b91123e24af469289147b091",
+      "bytes": 1402
+    },
+    {
+      "path": "invalid.pdf",
+      "sha256": "6d689ba9522127c0c759535f5adb7f2c8f182ac280d94eab93cb54e5ec598fa0",
+      "bytes": 9
+    },
+    {
+      "path": "rotation-0.pdf",
+      "sha256": "d87554c3fe163e62be52ac0e18567487bec4dcb7af5f03fc2b1f708b0ffcda82",
+      "bytes": 1031
+    },
+    {
+      "path": "rotation-90.pdf",
+      "sha256": "932a101f4cb98a4eb21896040e4e2812d40810510d371cc6f03a1ffb8bbbcffb",
+      "bytes": 1032
+    },
+    {
+      "path": "rotation-180.pdf",
+      "sha256": "4aa41ccf442864de7d58922ac370e33b10d2f499e757aec36df3536b654df034",
+      "bytes": 1033
+    },
+    {
+      "path": "rotation-270.pdf",
+      "sha256": "54739796085ab55f9ecdf78858cbe7d92c5e051af1d0f5d9e149451bab651323",
+      "bytes": 1033
+    }
+  ],
+  "expected_sha256": "9c8aca2c8d98f49d3c66cfe0eca608a3754828d26d228c87f59dd123b53a6a3d",
+  "approval_status": "UNREVIEWED",
+  "reviewer_approval": null,
+  "generator": "tests/native_fixtures.py"
+}

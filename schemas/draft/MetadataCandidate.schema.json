@@ -1,0 +1,300 @@
+{
+  "$defs": {
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "CoordinateSpace": {
+      "additionalProperties": false,
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/Box"
+        },
+        "orientation": {
+          "enum": [
+            "original",
+            "display",
+            "raster"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "top_left",
+            "bottom_left"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "space_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Space Id",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "pdf_point",
+            "pixel"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_id",
+        "unit",
+        "orientation",
+        "origin",
+        "bounds"
+      ],
+      "title": "CoordinateSpace",
+      "type": "object"
+    },
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "PageId": {
+      "description": "Page identity, independent of the printed page label.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PageId",
+      "type": "string"
+    },
+    "PageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "$ref": "#/$defs/PageId"
+        },
+        "physical_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Physical Index",
+          "type": "integer"
+        },
+        "physical_number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Physical Number",
+          "type": "integer"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "page_id",
+        "physical_index",
+        "physical_number"
+      ],
+      "title": "PageRef",
+      "type": "object"
+    },
+    "RegionId": {
+      "description": "Source region identity, not a printed statement code.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RegionId",
+      "type": "string"
+    },
+    "RegionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "$ref": "#/$defs/Box"
+        },
+        "page": {
+          "$ref": "#/$defs/PageRef"
+        },
+        "region_id": {
+          "$ref": "#/$defs/RegionId"
+        },
+        "space": {
+          "$ref": "#/$defs/CoordinateSpace"
+        }
+      },
+      "required": [
+        "region_id",
+        "page",
+        "space",
+        "bbox"
+      ],
+      "title": "RegionRef",
+      "type": "object"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_length": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "$ref": "#/$defs/SourceId"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/TenantId"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "document_id",
+        "source_id",
+        "revision_id",
+        "sha256",
+        "byte_length"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m1:MetadataCandidate:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "evidence_refs": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 1024,
+      "minItems": 1,
+      "title": "Evidence Refs",
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "entity",
+        "period",
+        "scope",
+        "unit",
+        "measure",
+        "header",
+        "footer"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "raw_text": {
+      "maxLength": 4096,
+      "title": "Raw Text",
+      "type": "string"
+    },
+    "region": {
+      "$ref": "#/$defs/RegionRef"
+    },
+    "state": {
+      "const": "UNRESOLVED",
+      "default": "UNRESOLVED",
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "raw_text",
+    "region",
+    "evidence_refs"
+  ],
+  "title": "MetadataCandidate",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

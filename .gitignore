@@ -1,4 +1,4 @@
-# Runtime and secrets — no old or new private data/model binaries in Git
+# Runtime artifacts, model binaries, private data and secrets
 .venv/
 venv/
 __pycache__/
@@ -33,6 +33,7 @@ models/*
 *.pdmodel
 *.traineddata
 *.pdf
+!tests/fixtures/native/*.pdf
 *.zip
 .DS_Store
 Thumbs.db

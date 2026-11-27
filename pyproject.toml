@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finagent"
+version = "0.1.0"
+description = "Evidence-first financial intelligence: foundation and native document intelligence"
+requires-python = ">=3.12,<3.13"
+dependencies = ["pydantic==2.14.4", "pypdfium2==5.15.2", "Pillow==13.0.0"]
+
+[dependency-groups]
+dev = [
+  "pytest==9.2.0",
+  "pytest-cov==7.1.0",
+  "coverage==7.17.5",
+  "setuptools==84.2.1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-config", "--strict-markers", "-ra"]
+filterwarnings = ["error"]
+markers = [
+  "architecture: import and dependency boundaries",
+  "security: pure foundation negative/security boundary tests",
+  "property: deterministic invariant tests with independent oracles",
+]
+cache_dir = "cache/pytest"
+
+[tool.coverage.run]
+branch = true
+source = ["finagent"]
+data_file = "artifacts/native/.coverage"
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 80
+
+[tool.uv]
+required-version = "==0.13.7"
+environments = ["sys_platform == 'win32' and python_version == '3.12'"]

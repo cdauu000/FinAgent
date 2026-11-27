@@ -1,24 +1,22 @@
 # Evaluation, kiểm thử và benchmark độc lập
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §19; S1 §§13,19,21; S4 A40–A42, A84/A85/A90 và quyết định một reviewer. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## 19. Kiểm thử và benchmark độc lập
 
 ### 19.1 Tách build, dev calibration và final evaluation
 
-**Build set**: synthetic fixtures có đáp án tự xây, ca mutation, tài liệu thật có quyền dùng và một số kiểm tra tay nhỏ. Mục đích phát triển/test hợp đồng, không tính KPI chính thức. **Dev/calibration**: báo cáo thật đa dạng, có phần ground truth do người kiểm; dùng chọn route, model/backend, preprocessing, thresholds. **Regression**: FPT đã biết đáp án và các lỗi HPG/HDG/GMD trong hồ sơ, không gọi unseen. **Holdout/benchmark**: doanh nghiệp/nhóm doanh nghiệp khác dev và dữ liệu tune, khóa manifest/hash/version, source scope, expected census, question cohort, scoring protocol trước chạy. Không lấy output OCR/LLM làm ground truth, không chọn lại cohort/denominator sau kết quả. Nếu sửa sau holdout, ghi đây là evaluation vòng mới, cần holdout mới hoặc phân biệt regression.
+**Build set**: synthetic fixtures có đáp án tự xây, ca mutation, tài liệu thật có quyền dùng và một số kiểm tra tay nhỏ. Mục đích phát triển/test hợp đồng, không tính KPI chính thức. **Dev/calibration**: báo cáo thật đa dạng, có phần ground truth do người kiểm; dùng chọn route, model/backend, preprocessing, thresholds. **Regression**: fixture và mẫu đã kiểm chứng, gồm lỗi đã phát hiện trong quá trình phát triển, không gọi unseen. **Holdout/benchmark**: doanh nghiệp/nhóm doanh nghiệp khác dev và dữ liệu tune, khóa manifest/hash/version, source scope, expected census, question cohort, scoring protocol trước chạy. Không lấy output OCR/LLM làm ground truth, không chọn lại cohort/denominator sau kết quả. Nếu sửa sau holdout, ghi đây là evaluation vòng mới, cần holdout mới hoặc phân biệt regression.
 
-Tạm hoãn việc thủ công toàn bộ 150 mã và gold quota cũ là đề xuất về **thời điểm**. Không tuyên bố 150 mã là rubric của S3/S4; đây là kế hoạch rộng hơn trong trao đổi dự án. S4 §13 từng quy định >=30 manifests, >=10 B/C gồm >=4 C (>=2 text, >=2 scan), C-only K02/K04/K18 numeric; S4 §20 đã điều chỉnh census selected-core và temporal re-entry một reviewer. Hồ sơ S1 còn target Phase6 >=100 gold trong kế hoạch cũ. Giữ tất cả là baseline lịch sử, không tự sửa/đếm lại. R01 ghi nhận định hướng greenfield đã được chủ dự án chọn; M0 xác nhận baseline mới, không mở hay vượt GO0 cũ. Khi benchmark, mẫu đủ đại diện, quy mô do owner chốt trước, công bố denominator/CI và phạm vi; ưu tiên subset benchmark độc lập có nhãn đủ hơn dataset lớn toàn candidate.
+Build/dev dùng fixture và mẫu thật nhỏ có quyền, được kiểm độc lập. Không yêu cầu số lượng corpus cố định trước implementation. M8 khóa cohort, quy mô mẫu, denominator, CI, phạm vi template và tiêu chí nghiệm thu trước khi chạy.
 
 ### 19.2 Dataset tiers và truth
 
-Gold A (totals), B (A + detail sample theo seed/pool), C (complete scoped numeric census được duyệt) là tiers của nhãn, không phải trust A–D của runtime. Scope selected-core C không tương đương toàn mọi ô tài liệu; báo đủ included/excluded reason trước đo. Gold/3 tooling bảo toàn source marks/EPS/duplicate codes/uncoded rows; không bỏ ô khó để tăng accuracy. Một reviewer tự gõ lại theo thời gian 10–20% tập B theo quyết định cuối S4 §20, không gọi inter-annotator agreement. Nếu có reviewer thứ hai độc lập ở benchmark v3 thì đó là đề xuất tăng chất lượng, không giả đã có. Mọi approval gắn actual reviewer, source hash, census, timestamp, decision digest. Candidate/silver/fixture/native consensus không tính gold. Không dùng VLM teacher ngoài khi chưa có quyền riêng; runtime không import teacher.
+Gold A (totals), B (A + detail sample theo seed/pool), C (complete scoped numeric census được duyệt) là tiers của nhãn, không phải trust A–D của runtime. Scope selected-core C không tương đương toàn mọi ô tài liệu; báo đủ included/excluded reason trước đo. Quy trình gán nhãn bảo toàn source marks/EPS/duplicate codes/uncoded rows; không bỏ ô khó để tăng accuracy. Đề xuất hai reviewer độc lập đối với holdout và adjudication cho bất đồng. Nếu chỉ có một reviewer, thực hiện đọc lại một mẫu chọn trước sau khoảng cách thời gian, báo intra-reviewer agreement, không gọi inter-annotator agreement. Chốt quy trình trước khi đo. Mọi approval gắn actual reviewer, source hash, census, timestamp, decision digest. Candidate/silver/fixture/native consensus không tính gold. Không dùng VLM teacher ngoài khi chưa có quyền riêng; runtime không import teacher.
 
 ### 19.3 Metric definitions và target
 
-| Metric | Mẫu số / định nghĩa | Target kế thừa hoặc đề xuất |
+| Metric | Mẫu số / định nghĩa | Target đề xuất |
 |---|---|---|
 | Numeric cell exact accuracy (native/scan riêng) | #correct typed value + sign/measure/unit/semantic key / expected numeric cells trong scoped gold; missing/wrong/extra báo riêng | S1 target native >=99,5%, scan >=98,5%; không kết luận đạt trước benchmark |
 | Cell detection & mapping | TP/FP/FN theo source position và semantic key, missing rows/period/scope errors | Báo precision/recall/F1; target sau baseline |
@@ -28,7 +26,8 @@ Gold A (totals), B (A + detail sample theo seed/pool), C (complete scoped numeri
 | Flag recall | #wrong cells flagged / #wrong cells | Đề xuất theo dõi, target sau dev |
 | False flag rate | #correct cells flagged / #correct cells | Theo dõi chi phí review, không hạ gate để tối ưu |
 | Recovery success | #wrong baseline cells sửa đúng có evidence / #wrong baseline cells targeted | Báo regressions (correct→wrong), unresolved và số attempts |
-| Ratio/Piotroski correctness | #correct typed calculation results / #expected answerable calculations (missing/NA cũng chấm theo status) | S1/S3 lớp N không sai không cờ; unit/property deterministic 100% oracle cases |
+| Calculation outcome accuracy | #correct typed value/status/basis/warnings / all frozen expected calculation requests, gồm AVAILABLE/N_A/MISSING/BLOCKED | Không thay denominator sau run; chi tiết E.4 |
+| Numeric value accuracy | #correct value+context / frozen subset expected AVAILABLE; report false abstain/missing riêng | Oracle deterministic; denominator0 → NOT_APPLICABLE, không 100% |
 | Numeric answer silent errors | #wrong unsupported/unflagged numeric claims / expected/evaluated claims, gồm binding sai | 0 trên cohort, không tuyên bố zero risk ngoài mẫu |
 | Citation correctness | #citations đúng document/revision/page/region/claim / #citations evaluated | >=95% target S1 |
 | Abstain recall | #unanswerable claims correctly refused / #unanswerable claims | >=95% target S1 |
@@ -41,7 +40,7 @@ Gold A (totals), B (A + detail sample theo seed/pool), C (complete scoped numeri
 | Security | forbidden egress count, ACL/side-effect bypass, invalid receipt escapes | 0 trong suite và canaries; bất kỳ lỗi nào là release blocker |
 | Gateway | intent accuracy, K19/K20, quota/cost/fallback p50/p95 | Đo khi có quyền, threshold pending approval |
 
-Accuracy native/scan/hybrid tách riêng, từng template/family, quality/resolution, language, period column, statement type, totals/details/sign/zero, before/after human review. C-only numeric KPI theo rubric cũ trừ ADR thay cohort; denominator không bỏ blocked/missing để tăng accuracy. Báo confusion matrix trạng thái raw mark, false admissions, unscored extras. Wilson 95% cho proportion và bootstrap theo document/entity khi đủ cụm (S4 A42); small sample n ghi rõ CI, không gọi “đạt 99,5%” nếu chưa đủ chứng minh. Số đo zero observed errors không đồng nghĩa bảo đảm zero error.
+Accuracy native/scan/hybrid tách riêng, từng template/family, quality/resolution, language, period column, statement type, totals/details/sign/zero, before/after human review. Numeric KPI dùng Gold C có census đầy đủ; denominator không bỏ blocked/missing để tăng accuracy. Báo confusion matrix trạng thái raw mark, false admissions, unscored extras. Wilson 95% cho proportion và bootstrap theo document/entity khi đủ cụm ; small sample n ghi rõ CI, không gọi “đạt 99,5%” nếu chưa đủ chứng minh. Số đo zero observed errors không đồng nghĩa bảo đảm zero error.
 
 ### 19.4 Benchmark ablation để chứng minh giá trị OCR chồng OCR
 
@@ -80,7 +79,7 @@ B0/B1 là offline observations hoặc shadow runs; không bypass runtime policy 
 
 ## E. Quy trình thực thi đánh giá
 
-1. Build fixtures: synthetic and mutation cases, deterministic oracle độc lập với kernel. Các tài liệu thật nhỏ có quyền dùng và được kiểm bằng tay tạo dev regression; không cần hoàn thành gold 150 mã để code.
+1. Build fixtures: synthetic and mutation cases, deterministic oracle độc lập với kernel. Các tài liệu thật nhỏ có quyền dùng và được kiểm bằng tay tạo dev regression; không cần corpus lớn trước khi viết code.
 2. Dev calibration: freeze dev manifest trước run, đo từng engine và pipeline, chọn thresholds/route trên dev only; ghi exact model artifact/backend/version/hardware.
 3. M8 holdout: trước khi chạy, owner duyệt scope, company-group split, source census, expected numeric/semantic targets, exclusions, answerability labels, scoring script/version, target coverage/CI và policy. Reviewer thật kiểm nguồn; independent re-entry theo thời gian nếu chỉ một reviewer, không gọi inter-annotator. Không lấy candidate làm truth. Sau lock không chỉnh denominator.
 4. Run offline baseline B0–B5 và A0/A1 theo plan. Raw observations B0 không publish runtime. Cold/warm/cache/worker profiles tách, cùng files, configs và hardware. Failures/blocked/missing giữ trong denominator nếu target expected; extras FP báo riêng. Không bỏ case khó hoặc OCR timeout.
@@ -99,8 +98,49 @@ B0/B1 là offline observations hoặc shadow runs; không bypass runtime policy 
 
 ### E.2 Không lách số liệu
 
-Numeric exact accuracy = exact correct expected / all expected scoped numeric cells; wrong/missing/blocked phân loại rõ, extras FP riêng. Nếu raw primary đúng nhưng admission block thì báo raw accuracy và admitted accuracy/coverage tách, không đồng nhất. Silent error denominator all expected và admitted subset, báo false flag/false acceptance. Zero observed events không phải 0 risk; Wilson 95% cho proportions và cluster bootstrap khi đủ nhóm. So threshold trên unrounded metrics. Các mục tiêu 99,5% native, 98,5% scan, ≤0,1% silent cells, 0 silent numeric answers, ≥95% citation/abstain recall, Q strict99/useful95, false abstain strict≤15/useful≤5, useful coverage≥90 là target kế thừa, chưa measured. Target performance 25 pages native<30s, scan<3min, Q&A p95<15s là target cũ chưa đo phần cứng mới. M8 owner duyệt sample size và CI trước đo, không tự hạ target. K19/K20 chưa có threshold approved.
+Numeric exact accuracy = exact correct expected / all expected scoped numeric cells; wrong/missing/blocked phân loại rõ, extras FP riêng. Nếu raw primary đúng nhưng admission block thì báo raw accuracy và admitted accuracy/coverage tách, không đồng nhất. Silent error denominator all expected và admitted subset, báo false flag/false acceptance. Zero observed events không phải 0 risk; Wilson 95% cho proportions và cluster bootstrap khi đủ nhóm. So threshold trên unrounded metrics. Các mục tiêu 99,5% native, 98,5% scan, ≤0,1% silent cells, 0 silent numeric answers, ≥95% citation/abstain recall, Q strict99/useful95, false abstain strict≤15/useful≤5, useful coverage≥90 là target đề xuất, chưa measured. Target performance 25 pages native<30s, scan<3min, Q&A p95<15s là target đề xuất chưa đo phần cứng. M8 owner duyệt sample size và CI trước đo, không tự hạ target. K19/K20 chưa có threshold approved.
 
 ### E.3 Test commands và CI evidence
 
-Khi code được tạo: pytest unit/property/contract/integration/security; separate live/eval/benchmark marker và opt-in. Không có test runner/code trong package hiện tại. Artifact per run: actual command, exit code, collected/pass/fail/skip counts, versions, runtime, hash, logs sanitized. `NOT_RUN` và `BLOCKED` không PASS. CI không tải model/dataset ngoài quyền, mock không là real adapter pass. Gate M0–M9 xem DEVELOPMENT_PLAN. Khi phát hiện lỗi thêm regression case không sửa oracle chỉ để xanh test.
+Khi code được tạo: pytest unit/property/contract/integration/security; separate live/eval/benchmark marker và opt-in. Foundation runner/commands đã có theo E.5; future product/live/benchmark runner chưa triển khai. Artifact per run: actual command, exit code, collected/pass/fail/skip counts, versions, runtime, hash, logs sanitized. `NOT_RUN` và `BLOCKED` không PASS. CI không tải model/dataset ngoài quyền, mock không là real adapter pass. Gate M0–M9 xem DEVELOPMENT_PLAN. Khi phát hiện lỗi thêm regression case không sửa oracle chỉ để xanh test.
+
+### E.4 Matching, status denominators và runtime acceptance
+
+Nguồn chính bổ sung scoring protocol. Scoped census trước chạy có source-cell identity + semantic key/context + raw mark/value + inclusion reason. Match one-to-one: một expected source position chỉ nhận một prediction đủ matching policy; duplicate predictions là extras/FP, không tăng TP. Q1/YTD value bằng nhau vẫn hai source positions, alias không gộp census. Wrong period/unit/scope/basis không correct value; missing/blocked expected target giữ denominator. Spatial tolerance/matching tie-breaks chọn/freeze trước M8, không chọn sau nhìn kết quả.
+
+Calculation outcome accuracy có denominator **toàn fixed request cohort**, kể cả expected unavailable/N_A/BLOCKED; correct cần cả status/reason/basis/warning và value khi có. Numeric value accuracy dùng fixed expected-AVAILABLE subset; hệ thống abstain sai vẫn là missed/wrong ở denominator, không bỏ ra. Report coverage/status confusion/false availability riêng. Denominator0 → NOT_APPLICABLE, thiếu protocol/truth → NOT_RUN hoặc INCONCLUSIVE, không PASS/100%. Q claims là atomic assertions gồm source attribution, không chỉ số câu văn.
+
+Autonomous pre-human và assisted post-human là hai runs/cohorts liên kết riêng; human correction không được tính như OCR autonomous improvement. Holdout split rà entity/company group, report revisions, duplicate/near-duplicate pages/templates và dev derivatives; sample proof/ đã dùng design/tuning chỉ development, không unseen. Khóa oracle, reviewer evidence, scorer/version/denominators trước run. Không yêu cầu full Gold/corpus trước implementation; chỉ cần checked tiny/synthetic cases cho work item đang làm.
+
+| Runtime acceptance group | Canonical contract / bắt buộc negative cases | Milestone |
+|---|---|---|
+| Source/render/context | OCR O.4, DATA_MODEL D.5/D.8: signature-only, composed planes, clipping/rotations/row+subtable context/rounded source; native-positive fixture riêng | M1–M3 |
+| Admission/selection/numeric | FINANCIAL F.6, DATA_MODEL D.6–D.7: chosen candidate lacks support, human != vote, compensating errors, NOT_EVALUATED propagation, cutoff/restatement, overflow | M0.03 primitives; M3–M4 full |
+| Job/auth/resources | ARCHITECTURE §11.6, SECURITY S.4–S.5, OCR O.5: cancel/commit race, lease expiry+resident resource, stale output, revoke/delete/cache/egress race, OS native child deny | M1–M3, M5/M7 |
+| Claims/all sinks | AGENT A.4–A.5: C Useful cannot claim, fabricated causal relation, free prose/unknown phrase, swapped binding, forged/tampered receipt, direct endpoints/export bypass, user number | M5/M7 |
+| Gateway/Office | Gateway G.5, ARCHITECTURE A.4: shared quota across keys/models, concurrent reserve/reconcile, uncertain dispatch, typed whitelist fail local; missing/stale Excel cache | M7 |
+| Financial feature gates | FINANCIAL F.7: unsupported definition unavailable, OCF display reference not contribution, one negative not prolonged, score/bands/caps null | M4/M8 |
+
+[RESOLUTION_MATRIX](RESOLUTION_MATRIX.md) là registry thống nhất các AR/RF dispositions và RDP proposed scenarios; expected behavior của RDP giữ profile §9 làm nguồn sample, áp semantics mới của canonical contracts khi có khác biệt. RDP không defect count và không PASS. Capability thiếu ở reference (native positive, /90/180, nonzero crop, explicit0/missing, hostile input, full census) bổ sung **small synthetic/rights-cleared fixtures tại milestone tương ứng**, không thêm model/corpus requirement. Tất cả product scenarios hiện NOT_RUN.
+
+### E.5 M0 executable fixture/oracle và offline gate
+
+Foundation chỉ dùng [synthetic inputs](../tests/fixtures/inputs.json), [independent expected values](../tests/fixtures/expected.json) và [manifest](../tests/fixtures/manifest.json). Expected được viết từ số học tay/Cartesian rotation trước implementation; Fraction và nhiều-point invariant checks là oracle bổ sung độc lập. Không nhập PDF/profile values, Gold hoặc holdout. Fixture authoring không là financial expert approval.
+
+Manifest protocol thực thi bởi [check_fixtures.py](../tools/check_fixtures.py): exact fields/version, synthetic origin/rights, development/regression split, no-Gold/no-holdout, UNREVIEWED và reviewer=null; input/expected files riêng, SHA-256, bounded safe relative paths/file sizes, independent derivation/method, known limits, capability/test refs. Validation chứng minh metadata/hash consistency, **không tự chứng minh oracle đúng hoặc independence của người review**. Thêm fixture thực phải có rights/reviewer workflow ở §19.2, không đổi oracle để làm xanh test.
+
+Local manual command: `.venv\Scripts\python.exe tools\quality_gate.py`. Gate kiểm locked dependencies offline, fixture manifest, read-only schema snapshots và pytest unit/contract/property/architecture/security suites; test collection rỗng fail theo pytest. Các marker chỉ nhóm tests, không thêm hosted CI/Codex hooks. Actual commands/exits/output/JUnit/coverage ở artifacts/foundation; cache temp mới được kiểm path trong workspace vì system pytest temp bị access-denied ở môi trường này. Không private inputs trong temp/cache.
+
+M0 source đã có tests thực; E.3 “chưa có runner” chỉ còn đúng cho future product/benchmark components. Baseline/race/geometry trên PDF thật, OCR engines, actual tenant ACL, worker OS sandbox, financial admission/kernel/Agent/receipt, provider live và26RDP vẫn NOT_RUN. Mocked/synthetic authorizer/qualification ports chỉ kiểm boundary predicate, không proof server/security implementation. Coverage là code coverage của foundation, không OCR accuracy/KPI/benchmark.
+
+Independent benchmark protocol vẫn E/E.4: rights-reviewed company-group + near-duplicate/revision separation, reviewer/census/questions/scorer/denominators/targets/CI locked trước M8. Dev reference và derivatives không holdout; chưa thu thập/label/run cohort trong M0.
+
+### E.6 M1 controlled synthetic execution evidence
+
+[Native fixtures](../tests/fixtures/native/manifest.json) là tiny authored PDFs từ independent stdlib object/xref writer [native_fixtures.py](../tests/native_fixtures.py): native table, scan/mixed/signature/hidden overlay, four rotations/nonzero CropBox, layered alpha+clip, multi-page, nested Form unsupported, metadata và malformed/truncated/type/size-limit paths. Input và expected JSON có hashes; oracle strings/rows/ISO crop-rotation arithmetic/alpha blend được viết độc lập, không sinh expected bằng product parser. [Checker](../tools/check_native_fixtures.py) chỉ kiểm integrity/provenance, không reviewer approval/Gold/holdout. Signature fixture annotation-object reference bug đã sửa trong writer; không đổi expected route để làm xanh parser.
+
+[Manual quality gate](../tools/quality_gate.py) chạy M0 regression và M1 unit/integration/security/architecture tests offline, ghi exact commands/exits/JUnit/coverage vào artifacts/native; M0 acceptance evidence riêng được giữ ở M0_ACCEPTANCE.json. M1 import graph phân biệt pure contracts/normalizer với I/O adapters, giữ no-cycle/no OCR/LLM/network imports trong shared boundary; isolated startup không load PDF SDK. Windows child -I/env allowlist không inherit coverage instrumentation: child entry body có thể hiện0% ở parent coverage, dù actual child IPC/render tests đã chạy. Không loại source khỏi denominator hay hạ fail_under80 để che điều này.
+
+[Profiler](../tools/profile_native.py) chạy six fresh workers và two same-process samples, ghi open/inspect/native/render/crop/CPU/raster bytes/temp/startup/cleanup và Job committed-memory peak. “Fresh process” không OS cache cold; same-process series chỉ reuse imports, không chứng minh latency distribution hoặc OCR performance. Process memory là committed Job peak, không RSS/VRAM; mỗi sample thực có limits/mode/provenance.
+
+CPU-time canary từng FAIL trong full gate vì periodic Windows JOB_TIME termination không có latency guarantee phù hợp tiny budget; giữ failed gate history, bổ sung supervisor OS-accounting enforcement và kiểm lại cùng termination invariant. No financial accuracy/benchmark/Gold conclusions. Reference PDF parsing/rendering, real authorization/isolation network deny, engine qualification, full26RDP/holdout vẫn BLOCKED/NOT_RUN; synthetic matches không đóng các scenarios thật.

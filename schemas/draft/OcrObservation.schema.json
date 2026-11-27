@@ -1,0 +1,518 @@
+{
+  "$defs": {
+    "ArtifactId": {
+      "description": "Exact model artifact identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ArtifactId",
+      "type": "string"
+    },
+    "AttemptId": {
+      "description": "Physical attempt identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "AttemptId",
+      "type": "string"
+    },
+    "AttemptRef": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "lease_id": {
+          "$ref": "#/$defs/LeaseId"
+        },
+        "owner_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Owner Id",
+          "type": "string"
+        },
+        "source_revision": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "task_id",
+        "attempt_id",
+        "epoch",
+        "lease_id",
+        "owner_id",
+        "source_revision"
+      ],
+      "title": "AttemptRef",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "CoordinateSpace": {
+      "additionalProperties": false,
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/Box"
+        },
+        "orientation": {
+          "enum": [
+            "original",
+            "display",
+            "raster"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "top_left",
+            "bottom_left"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "space_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Space Id",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "pdf_point",
+            "pixel"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_id",
+        "unit",
+        "orientation",
+        "origin",
+        "bounds"
+      ],
+      "title": "CoordinateSpace",
+      "type": "object"
+    },
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "EngineId": {
+      "description": "Engine bundle identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "EngineId",
+      "type": "string"
+    },
+    "ItemId": {
+      "description": "Batch item identity, preserving duplicate/no-code rows.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ItemId",
+      "type": "string"
+    },
+    "LeaseId": {
+      "description": "Resource lease reference, not an allocation authority.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "LeaseId",
+      "type": "string"
+    },
+    "PageId": {
+      "description": "Page identity, independent of the printed page label.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PageId",
+      "type": "string"
+    },
+    "PageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "$ref": "#/$defs/PageId"
+        },
+        "physical_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Physical Index",
+          "type": "integer"
+        },
+        "physical_number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Physical Number",
+          "type": "integer"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "page_id",
+        "physical_index",
+        "physical_number"
+      ],
+      "title": "PageRef",
+      "type": "object"
+    },
+    "ReadingAncestry": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_id": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "artifact_sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Artifact Sha256",
+          "type": "string"
+        },
+        "backend_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Backend Id",
+          "type": "string"
+        },
+        "cache_parent_reading_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReadingId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "origin_reading_id": {
+          "$ref": "#/$defs/ReadingId"
+        },
+        "transform_hashes": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Transform Hashes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "origin_reading_id",
+        "artifact_id",
+        "artifact_sha256",
+        "backend_id",
+        "transform_hashes"
+      ],
+      "title": "ReadingAncestry",
+      "type": "object"
+    },
+    "ReadingId": {
+      "description": "Immutable originating/cache reading identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ReadingId",
+      "type": "string"
+    },
+    "RegionId": {
+      "description": "Source region identity, not a printed statement code.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RegionId",
+      "type": "string"
+    },
+    "RegionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "$ref": "#/$defs/Box"
+        },
+        "page": {
+          "$ref": "#/$defs/PageRef"
+        },
+        "region_id": {
+          "$ref": "#/$defs/RegionId"
+        },
+        "space": {
+          "$ref": "#/$defs/CoordinateSpace"
+        }
+      },
+      "required": [
+        "region_id",
+        "page",
+        "space",
+        "bbox"
+      ],
+      "title": "RegionRef",
+      "type": "object"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SafeError": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_ids": {
+          "default": [],
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Affected Ids",
+          "type": "array"
+        },
+        "code": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Code",
+          "type": "string"
+        },
+        "correlation_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Correlation Id",
+          "type": "string"
+        },
+        "message_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Message Key",
+          "type": "string"
+        },
+        "retryable": {
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message_key",
+        "retryable",
+        "correlation_id"
+      ],
+      "title": "SafeError",
+      "type": "object"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_length": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "$ref": "#/$defs/SourceId"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/TenantId"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "document_id",
+        "source_id",
+        "revision_id",
+        "sha256",
+        "byte_length"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "TaskId": {
+      "description": "Logical task identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TaskId",
+      "type": "string"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:OcrObservation:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "ancestry": {
+      "$ref": "#/$defs/ReadingAncestry"
+    },
+    "attempt": {
+      "$ref": "#/$defs/AttemptRef"
+    },
+    "engine_id": {
+      "$ref": "#/$defs/EngineId"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SafeError"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "item_id": {
+      "$ref": "#/$defs/ItemId"
+    },
+    "raw_text": {
+      "anyOf": [
+        {
+          "maxLength": 4096,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Raw Text"
+    },
+    "reading_id": {
+      "$ref": "#/$defs/ReadingId"
+    },
+    "region": {
+      "$ref": "#/$defs/RegionRef"
+    },
+    "status": {
+      "enum": [
+        "READ",
+        "EMPTY",
+        "UNREADABLE",
+        "FAILED"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "reading_id",
+    "item_id",
+    "attempt",
+    "region",
+    "engine_id",
+    "ancestry",
+    "status",
+    "raw_text",
+    "error"
+  ],
+  "title": "OcrObservation",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

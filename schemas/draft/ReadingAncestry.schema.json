@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "ArtifactId": {
+      "description": "Exact model artifact identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ArtifactId",
+      "type": "string"
+    },
+    "ReadingId": {
+      "description": "Immutable originating/cache reading identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ReadingId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:ReadingAncestry:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "artifact_id": {
+      "$ref": "#/$defs/ArtifactId"
+    },
+    "artifact_sha256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Artifact Sha256",
+      "type": "string"
+    },
+    "backend_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Backend Id",
+      "type": "string"
+    },
+    "cache_parent_reading_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReadingId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "origin_reading_id": {
+      "$ref": "#/$defs/ReadingId"
+    },
+    "transform_hashes": {
+      "items": {
+        "maxLength": 64,
+        "minLength": 64,
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "maxItems": 32,
+      "title": "Transform Hashes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "origin_reading_id",
+    "artifact_id",
+    "artifact_sha256",
+    "backend_id",
+    "transform_hashes"
+  ],
+  "title": "ReadingAncestry",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

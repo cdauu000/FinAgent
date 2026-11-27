@@ -1,25 +1,23 @@
 # Development roadmap — milestones và Definition of Done
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
-**Căn cứ:** V3 §20; S3 contracts; S4 historical decisions (not old gates). ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
-
-## 20. Lộ trình xây dựng lại FinAgent
+## 20. Lộ trình xây dựng FinAgent
 
 ### 20.1 Nguyên tắc triển khai theo vertical slice
 
-Không viết toàn bộ module rồi mới nối. Tạo đường chạy tối thiểu từ một PDF đến một fact có evidence, một ratio và một câu trả lời local verified. Mở rộng từng lớp với contract tests. Agent phải chạy ngay trên fixture canonical có oracle trước khi OCR hoàn thiện để hai phần phát triển không chặn nhau. OCR observations và financial validation có test độc lập. Không mock kết quả cuối để báo hoàn thành. Gate build khác gate benchmark/production. Thời gian thực hiện phụ thuộc đội ngũ/máy; báo cáo cũ S1 §15 ước tính 30 tuần nhóm 3–4 người, không dùng làm cam kết mới.
+Không viết toàn bộ module rồi mới nối. Tạo đường chạy tối thiểu từ một PDF đến một fact có evidence, một ratio và một câu trả lời local verified. Mở rộng từng lớp với contract tests. Agent phải chạy ngay trên fixture canonical có oracle trước khi OCR hoàn thiện để hai phần phát triển không chặn nhau. OCR observations và financial validation có test độc lập. Không mock kết quả cuối để báo hoàn thành. Gate build khác gate benchmark/production. Thời gian thực hiện phụ thuộc đội ngũ/máy.
 
 ### 20.2 Milestones đề xuất và gate
 
 | Milestone | Nội dung và deliverables | Exit gate (dev, không phải KPI tổng quát) |
 |---|---|---|
-| M0 Rebaseline | Repo mới, source references/hashes, ADR R01–R05, scope, contracts, CI, hardware/license inventory, small fixture datasets, configuration, threat model | Owner approve baseline/gate; schema/registry/AST/import tests; no data loss; source paths/version manifest; no fake GO0 pass |
+| M0 Project Foundation | M0.01 design resolution; M0.02 environment; M0.03 minimal executable contracts; M0.04 threat/rights/fixture protocol | Owner nghiệm thu scope thực; offline contract/registry/import checks, reproducible lock, no data loss; AST chỉ khi có actual consumer, future schemas draft |
 | M1 Vertical slice native | Safe ingestion, local blob, document/page route, PDFium/pdfplumber, number normalization, simple table/metadata, template fixture, provenance/crop | Native sample + synthetic edge cases round-trip, errors typed; scan route recognized not pretended OCR |
 | M2 OCR-on-OCR MVP | Paddle mobile, Tesseract adapters, OCR registry/lineage, cell batching, geometry, worker isolation, baseline resource profiler | Real offline smoke per adapter, independent numeric reading tests, conflict/dash/sign handling, no raw egress; no full benchmark claim |
-| M3 Financial understanding | B01/B02/B03 mappings, period/unit/scope, S8 rules, repair candidates, review API/CLI, append-only store/publish, snapshot | Fixture/real dev checked cases, mutations and missing/block semantics, store atomic; review trace; no auto-gold |
+| M3 Financial understanding | Atomic publish/outbox bắt buộc tại M3; B01/B02/B03 mappings, period/unit/scope, S8 rules, repair candidates, review API/CLI, append-only store/publish, snapshot | Fixture/real dev checked cases, mutations and missing/block semantics, store atomic; review trace; no auto-gold |
 | M4 Analytics + retrieval | 15 ratio, variants, Piotroski/trend, applicability, BM25/structured retrieval, local evidence, B09 support incrementally | Exact manual/fixture oracles, kernel pure, scope/period filters, provenance; Assessment gated |
-| M5 Agent core | Single local planner/ToolRegistry, evidence requirements, recovery orchestration, Gate, template composer, renderer/Verifier, structured output | End-to-end PDF→fact→ratio→answer; unanswerable tests; no external APIs needed; all sinks verified |
+| M5 Agent core | Pure offline OutputValidator + closed draft grammar ngay M5; single local planner/ToolRegistry, evidence requirements, recovery orchestration, Gate, template composer, renderer/Verifier, structured output | End-to-end PDF→fact→ratio→answer; unanswerable tests; no external APIs needed; all sinks verified |
 | M6 Adaptive optimization | Structural engine on demand, cache/worker warm pool, lease scheduler, adaptive crop/DPI, fault recovery; Docling/advanced as justified | Dev ablation resource + accuracy/coverage, tests no trust downgrade; optional features disabled if no benefit |
 | M7 Gateway + API hardening | Mock then provider adapters subject to keys, value-blind, egress, quota, fairness, local fallback, /v1 job/events, export, Office/URL/text, minimal review UI if needed | Contract/security suite, live tests separately NOT_RUN when no keys; no raw egress; restart/retry; feature scopes explicit |
 | M8 Independent benchmark | Freeze rights-reviewed holdout, independent labels/questions, run selected pipeline and ablation, report metrics and CI | KPI evidence and owner acceptance; report failures honestly; no tuning holdout; evaluate Assessment separately |
@@ -32,7 +30,7 @@ M1–M5 can develop partly in parallel by using ports and fixtures. M2 chỉ tí
 ```text
 finagent/
   contracts/             # shared immutable DTOs, IDs, policy context, ports
-  policy/                # versioned registry.bundle and PolicyResolver
+  policy/                # loaders/resolver có consumer thực, không registry tổng cạnh tranh
   security/              # auth, ACL, egress, limits, safe fetch
   ingestion/             # upload, source metadata, file safety
   jobs/                  # coordinator, leases, checkpoint, outbox ports
@@ -44,7 +42,7 @@ finagent/
     ocr_layout/          # image preprocessing, layout, table fusion
     numbers/             # raw → typed candidate
   ocr/
-    contracts/           # proposed local OCR DTOs, lineage, task specs
+    contracts/           # chỉ OCR-specific; primitives tái sử dụng shared contracts
     adapters/            # paddle_mobile, tesseract, structure, optional adapters
     registry/            # pinned local artifacts and capabilities
     routing/             # plan/escalation rules
@@ -75,7 +73,7 @@ docs/                   # ADR, architecture, contracts, runbook, progress
 data/                   # gitignored, ACL protected, no public static
 ```
 
-Tên thư mục là đề xuất; không tạo implementation trùng lặp của registry/ports. Use composition root to inject adapters. Không chuyển hoặc tái sử dụng mã nguồn cũ; chỉ tham khảo đặc tả và bài học thiết kế. Keep old artifacts immutable outside new runtime data. Separate model bundle optional installs from application dependencies; reproducible locks, no secrets in repo.
+Tên thư mục là đề xuất; không tạo implementation trùng lặp của registry/ports. Use composition root to inject adapters. Separate model bundle optional installs from application dependencies; reproducible locks, no secrets in repo.
 
 ### 20.4 Work item template for coding Agent (Claude Code or other)
 
@@ -89,7 +87,7 @@ Mỗi tác vụ phải ghi: ID/milestone, mục tiêu, tham chiếu nguồn và 
 
 | ID | Work item | Depends on | Deliverable/verification |
 |---|---|---|---|
-| M0.01 | Baseline review + ADR R01–R05 | design docs | owner scope, decisions, no old repo code or gate |
+| M0.01 | Resolve baseline từ review/profile + ADR | existing AR/RF/RDP + owner directions | Design deliverables hoàn thành 27/11/2026; RESOLUTION_MATRIX, ADR/status; chưa nghiệm thu M0 |
 | M0.02 | Local dev environment/CI, dependency+hardware inventory | .01 | pinned compatible versions, no global install, offline smoke |
 | M0.03 | Core contracts and registry/schema review | .01 | DTO/error/context, schema snapshots and negative tests |
 | M0.04 | Threat model, rights and fixture/dev protocol | .01 | auth boundary, source rights, synthetic oracle plan |
@@ -139,4 +137,87 @@ Owner acceptance reference (or pending):
 
 ### P.2 Initial actions for Claude Code
 
-Read README, CLAUDE, PRE_PROJECT_REPORT and all domain designs; inventory only the new folder; report contradiction IDs, missing decisions and proposed M0.01–.04 acceptance. Do not install packages or generate implementation until owner authorizes that work item. A request to "build from scratch" does not authorize sending reports, activating paid providers, downloading all OCRs or silently approving financial bands. Every milestone changes only in-scope files; update docs when contract changes via ADR, run regression and report untested items. No time promises before actual project sizing.
+M0.01 design resolution đã bàn giao; đọc README, CLAUDE, applicable ADR/canonical contracts và P.4 theo work item. Dùng RESOLUTION_MATRIX hiện có, không mở lại Master Review khi không có thay đổi kiến trúc trọng yếu. Do not install packages or generate implementation until owner authorizes that work item. A request to "build from scratch" does not authorize sending reports, activating paid providers, downloading all OCRs or silently approving financial bands. Every milestone changes only in-scope files; update docs when contract changes via ADR, run regression and report untested items. No time promises before actual project sizing.
+
+### P.3 Development Reference Document trong proof/ (bổ sung M0.01)
+
+Theo yêu cầu chủ dự án ngày 27/11/2026, tài liệu PDF do người dùng cung cấp trong `proof/` thuộc nhóm **Development Reference Document**. Dùng nội bộ cho khảo sát thiết kế và các công việc phát triển/kiểm thử được giao; không phải independent holdout, nhãn vàng hoặc bằng chứng KPI. PDF gốc giữ nguyên byte/hash. Quyền phân phối, huấn luyện, công bố lại và quyền bên thứ ba chưa mặc định được xác nhận; không gửi PDF/crop/số liệu đến external APIs. Không hard-code tên/ticker, trang, bbox, mã hoặc giá trị của tài liệu này vào production logic.
+
+| Milestone | Kế hoạch sử dụng tài liệu tham chiếu | Evidence/gate cần giữ |
+|---|---|---|
+| M0.01 (phạm vi hiện tại) | Read-only metadata/text-layer/geometry và visual survey toàn tài liệu; page inventory, OCR requirements, refinement proposals và test scenarios | SHA-256, exact source pages, observed vs inferred vs NOT_RUN; không code OCR, install, model download hoặc Gold labels |
+| M1 | Native triage, rendering, page/region routing, transforms và source crops; kiểm signature-only text không bị coi là native financial content | Ca scan không giả native; cần fixture native sạch riêng để kiểm positive native path, không yêu cầu Gold lớn |
+| M2 | Primary + independent OCR, item-ID/lineage, Orchestrator và worker fault/resource smoke | Actual approved adapters/artifacts; không tính cùng weights thành independent vote; observations chưa tự thành facts |
+| M3 | Statement/note mapping, period/unit/scope/measure, validation, review, admission và snapshots | Giữ source marks/code/no-code; source conflicts không sửa bằng residual; expected cases được review trước dùng oracle |
+| M4 | 15 ratios/variants theo input đủ điều kiện; structured/text evidence retrieval và comparable periods | Definition/basis/lineage; thiếu kỳ → unavailable; không tính từ raw hoặc summary rounded thay nguồn chính |
+| M5 | Agent tools, retrieval, self-verification, scoped recovery, Gate/render/Verifier | Source-backed answers, bounded re-read, no unauthorized write/review, refusal khi thiếu essential |
+| M6 | Dev ablation native/page/region routing, DPI, batching, cache, lazy/pool/unload, threads/RAM/VRAM và bounded recovery | Cùng admission policy; measured cold/warm/resources và coverage/silent errors; chưa đo ghi NOT_RUN |
+| M7 | Integration, authorized review/export, ACL/egress/cache/jobs/restart/cancel và hardening | Chỉ local document/crop; synthetic provider canaries riêng khi được phép, không dùng số liệu thật làm payload external |
+| M8 | **Không dùng tài liệu này làm independent holdout**; holdout theo protocol được duyệt và entity/group split | Cấu hình đã tune trên mẫu này đánh giá lại trên báo cáo độc lập; không công bố KPI từ một mẫu |
+
+Báo cáo khảo sát: `artifacts/document-analysis/REFERENCE_DOCUMENT_PROFILE.md`; đề xuất thay đổi: `artifacts/document-analysis/ARCHITECTURE_REFINEMENT_REPORT.md`; metadata manifest đề xuất trong cùng thư mục. Artifacts là evidence phục vụ review, không tự freeze schema/approve policy hoặc thay oracle. Chỉ triển khai milestone tiếp theo khi được giao; mọi thay đổi kiến trúc/công thức/admission/quyền vẫn theo ASSUMPTIONS và tài liệu chuyên trách. Xem OCR_ARCHITECTURE §5–9/O, DATA_MODEL §10/D, FINANCIAL_KERNEL_DESIGN §11–12/F và EVALUATION_DESIGN §19/E.
+
+### P.4 Execution scope M0.02–M0.04 sau M0.01
+
+M0.01 kết thúc phần thiết kế được giao bằng cập nhật canonical docs, consolidated matrix và ADR; không phải runtime PASS, không tự nghiệm thu M0. Phạm vi dưới đây đã được owner giao trong “M0 FOUNDATION IMPLEMENTATION” ngày 27/11/2026; implementation/evidence hiện tại ở PROGRESS và foundation report, nghiệm thu M0 còn pending. DEVELOPMENT_PLAN P.3 giữ nguyên như evidence kế hoạch reference.
+
+#### P.4.1 Thứ tự và deliverables thực thi
+
+| Step | Input/dependency | Công việc và output cụ thể | Acceptance / gate |
+|---|---|---|---|
+| M0.04-A precheck | Owner directions/SECURITY S.4–S.6, reference manifest | Threat boundary cho source/temp/worker/authority/egress; package/data rights checklist theo purpose; fixture/oracle metadata minimum; chọn người có thẩm quyền | Constraints có trước install M0.02 hoặc contract freeze liên quan; chưa claim sandbox enforced, không legal approval giả |
+| M0.02-A inventory | M0.01; read-only hardware/OS không cần model | OS/arch/build, CPU/RAM/disk/GPU nếu có, Python availability/compatibility candidates, repo/tooling hiện có; không driver/global config changes | Inventory commands/versions thực; Python phù hợp native/OCR candidates kiểm riêng theo OS, không suy newest compatible |
+| M0.02-B environment | .04-A + scope cài repo-local được giao + approved package use | Chọn exact Python + minimal validation/test/build dependencies (Pydantic v2/pytest candidates); pyproject + một lockfile + ignored .venv; license/version inventory | Recreate từ lock, import smoke và test command thực offline; không PDF/OCR/API/DB/Redis/embedding dependencies nếu chưa cần |
+| M0.03 executable subset | .01 + .02 runner + .04 constraints | DTO/ports/validators trong P.4.2, schema snapshots cho subset thực, actual registry refs/negative validation, tests độc lập | No float coercion/data loss/unknown fields/ref cycles; semantic/compatibility snapshot reviewed, owner chỉ freeze subset đủ evidence |
+| M0.04-B close protocol | .02 feasibility + .03 concrete boundary | Final threat cases→milestone tests, OS worker isolation profile và capability gaps, rights workflow, tiny fixture/oracle protocol, dev/holdout split | Untrusted parsing chưa ready nếu chưa OS proof; synthetic foundation tiếp tục; reference không Gold/holdout |
+| M0 handoff | Actual commands/exits/diff + above outputs | PROGRESS + scope manifest/known limitations, owner review nghiệm thu M0 | Không module mock-only complete; mandatory scope checks chạy thật; deferred features disabled có gate rõ |
+
+CI chọn theo repository hosting và quyền trong assignment, không mặc định kết nối dịch vụ. Offline runner là bắt buộc trước hosted CI; CI không model/dataset/provider download hoặc credentials, không Codex lifecycle hook. Minimal checks gồm collect>0, actual contract/negative/round-trip tests và import/dependency boundaries của source có thật; ghi pass/fail/skip/NOT_RUN, không invent command trước pyproject.
+
+#### P.4.2 Common contracts có thể triển khai tại M0.03
+
+Chỉ tạo `src/finagent/contracts` và loader/validator có consumer thật; không scaffold toàn cây §20.3. Tên/file/wire versions bên dưới đề xuất, owner freeze sau compatibility tests.
+
+| Subset/owner | Input → output | Minimum invariants và acceptance |
+|---|---|---|
+| Identity/ref/error (DATA_MODEL D) | server source IDs/hash/revision + safe errors → immutable typed refs/DomainError | tenant/source/task/item identity không từ LLM, safe bounds, no secret/raw error echo, duplicate/no-code không mất ID |
+| Execution/budget primitive (SECURITY S.4, ARCHITECTURE §11.6) | authenticated context ref, pinned semantic policy ref, parent deadline/caps → scoped immutable task context | Quyền hiện hành là current-authorizer port ref do server cấp, không cached permanent grant; monotonic attempt/epoch/resource lease token, no network implementation |
+| Numeric/source marks (DATA_MODEL D.6) | bounded raw token + explicit synthetic/approved profile + measure/locale → typed candidate or error | no float/bool/exponent/nonfinite, integer/Decimal round-trip/overflow, sign/mark/presence khác nhau; chưa là admission engine |
+| Page/geometry/render refs (D.2, OCR O.4) | exact page/source box/transform + actual raster dims/coverage → validated geometry/RenderProvenance DTO | Physical/printed/raw rotation/display riêng, finite coordinates/invertibility/clip state; image planes không độc lập; renderer implementation M1 |
+| ContextBinding subset (D.5) | source-sourced hierarchy/row/column metadata → resolved/ambiguous typed context | Document/statement/table/subtable/header/row/column evidence refs, period/scope/unit/measure/basis/precision; unresolved không default; resolver/mapping full M3 |
+| OCR observation/task port (OCR O/O.5, D.5) | source region item batch + options/artifact/attempt refs → per-item immutable readings/candidates/status | Origin reading/ancestry/cache lineage; selected support set representable, no fact write; registry validator unknown/unqualified artifact rejects ready state |
+| Bounded profile/registry loader subset (OCR O.5, SECURITY) | explicit declarative profile + refs/hash/status → validated runtime eligibility metadata | Required fields/limits/ref integrity, extra=forbid, candidate != qualified, no executable config/auto-download; no full financial AST/Gateway registry implementation |
+
+Tests: valid/invalid DTOs, property/round-trip là nơi có ích, malformed/max-length/overflow, version compatibility, missing refs, no forbidden transitive imports/network at foundation startup. Fixture expected không sinh bằng chính validator đang test; synthetic source/hash/ref rõ. Resource numbers chỉ profile inputs cho test, không tuyên bố measured optimal. Cơ chế authorizer/worker/render/native/OCR thực implement và integration test tại M1/M2; schema test không chứng minh OS enforcement.
+
+**Giữ DRAFT, không implement/freeze trong M0.03:** full admission/rule graph/repair DSL M3; multi-period selection/publish transactions M3/M4; ratio/Piotroski/Trend definitions M4; SemanticClaims/phrase registry/AnswerDraft/receipt encoding M5; provider/quota/live/Office/API/export future payloads M7; Assessment/benchmark schema/scorer M8. Các contract này đã có semantics ở canonical docs để chỉ hướng, không là prerequisite thêm packages/future implementations M0.
+
+#### P.4.3 Files, acceptance và Definition of Done
+
+Files dự kiến cho assignment implementation: `pyproject.toml`, một lockfile được chọn, minimal `src/finagent/` contracts/validator files, `tests/` thực và tiny synthetic fixtures, subset schema/version manifest; `config/` chỉ khi có consumer. Không tạo model bundles/data corpus/production DB hoặc toàn module rỗng. Mọi doc/status update theo actual diff, không thêm decision register thứ hai.
+
+M0 DoD: M0.02 environment/lock tái lập + exact commands; M0.03 actual subset validators/tests/snapshots reviewed và current auth boundaries; M0.04 threat/rights/fixture protocol có scope/evidence và OS feasibility; mandatory foundation checks chạy và quan sát, known limitations/deferred gates rõ; owner nghiệm thu M0 riêng. Chưa cần Assessment approved, provider live, independent benchmark, toàn future schemas hoặc Gold lớn để code M1. Owner đã cho M0.02–M0.04 source/install theo assignment riêng; không tự chuyển M1 hoặc nghiệm thu M0.
+
+#### P.4.4 Handoff implementation status
+
+M0.04-A precheck được ghi trước install tại SECURITY S.7; M0.02-A inventory thực ở artifacts/foundation/HARDWARE_ENVIRONMENT_INVENTORY.json (CIM bị deny, có WinAPI/vendor fallback). M0.02-B dùng CPython3.12.10 x64 và pinned uv.lock với 14 third-party packages + FinAgent editable, .venv không system site packages; recreate offline ở cache/repro-venv đã thực hiện. Không hosted CI/OCR/model/database/provider dependency.
+
+M0.03 có executable DTO/validators/registry và34 schemas IMPLEMENTED_UNREVIEWED, tests/synthetic oracle thực; DATA_MODEL D.9 mô tả scope/limits, không freeze toàn schema. M0.04-B threat-to-test/OS feasibility ở SECURITY S.8 và fixture/oracle protocol EVALUATION E.5. Current authorizer/qualification chỉ Protocol + binding predicate, lease chỉ metadata/preflight; không authentication server/OS sandbox/transactional scheduler.
+
+M0 handoff report: [M0_FOUNDATION_IMPLEMENTATION_REPORT](../artifacts/foundation/M0_FOUNDATION_IMPLEMENTATION_REPORT.md). Owner acceptance M0 và schema review vẫn pending. Untrusted-document processing M1 NOT_READY tới storage/rights/worker/network/resource enforcement evidence; pure synthetic foundation đã có test execution, không bị future Assessment/provider/benchmark gates chặn.
+
+### P.5 M1 implementation handoff (28/11/2026)
+
+Owner “M0 ACCEPTANCE & M1 NATIVE DOCUMENT INTELLIGENCE IMPLEMENTATION” cho conditional M0 acceptance và controlled M1; targeted checks đã đạt trước M1, xem [acceptance evidence](../artifacts/native/M0_ACCEPTANCE.json). Không mở lại Master Review và không require future contracts. M1.00 là technical preflight, không milestone governance mới.
+
+| Work item | Deliverable thực / giới hạn |
+|---|---|
+| M1.00 | Runtime root configurable, workspace synthetic only; Windows Job controls/env/IPC/canaries/profiling thực; real storage/restricted identity/FS/network gate chưa đạt |
+| M1.01 | Local ingestion signature/type/size/path/reparse/auth/quarantine, SHA source identity/dedup/atomic BlobStore; durable local JobStore states/idempotency/expected revision/attempt/cancel/result hash; NativeService consumer |
+| M1.02 | PDFium inspection/native glyphs/fonts/words/lines, document/page/region routes, composed rendering/actual source transforms/crop; unsupported/conflicts giữ typed reason/capability requirements |
+| M1.03 | Explicit locale/role normalizer, geometry simple tables/duplicate/no-code IDs, ContextBinding và metadata candidates unresolved; chưa Mapping/admission |
+| M1→M2 | Typed composed-raster OCR requirements NEEDS_OCR, engine unavailable, no fake adapter/observations; M2 chưa được triển khai |
+
+[Implementation report](../artifacts/native/M1_IMPLEMENTATION_REPORT.md), [gate](../artifacts/native/QUALITY_GATE.json), [resource profile](../artifacts/native/RESOURCE_PROFILE.json), [schema manifest](../schemas/manifest.json) và PROGRESS ghi observed evidence. Handoff đề xuất owner review controlled M1, không tự nghiệm thu; M0 acceptance không approve toàn schemas/ADR-0002/model/policy/production.
+
+Real input NO_GO tới approved unsynced storage + rights/current auth/derivative controls + actual restricted identity/FS/network enforcement. M2 execution NO_GO trong assignment này; bước sau chỉ khi owner giao, review native handoff subset và model/dependency/engine rights/qualification. Không tự tải models hoặc chuyển milestone.

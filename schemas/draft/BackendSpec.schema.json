@@ -1,0 +1,58 @@
+{
+  "$id": "urn:finagent:m0:BackendSpec:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "architecture": {
+      "enum": [
+        "AMD64",
+        "x86_64",
+        "arm64",
+        "aarch64"
+      ],
+      "title": "Architecture",
+      "type": "string"
+    },
+    "backend_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Backend Id",
+      "type": "string"
+    },
+    "device": {
+      "enum": [
+        "cpu",
+        "gpu"
+      ],
+      "title": "Device",
+      "type": "string"
+    },
+    "os": {
+      "enum": [
+        "win32",
+        "linux",
+        "darwin"
+      ],
+      "title": "Os",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 64,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "backend_id",
+    "version",
+    "device",
+    "os",
+    "architecture"
+  ],
+  "title": "BackendSpec",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

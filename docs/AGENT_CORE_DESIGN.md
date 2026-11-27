@@ -1,16 +1,14 @@
 # Agent Core — planning, tool calling, recovery và evidence
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §§13–15,23.4; S3 §§8–9; S4 A31–A36,A53,A60. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## 13. Evidence Store, Retrieval và RAG
 
-Tách **numeric structured retrieval** (SQL canonical selection, exact fact/calculation) và **text evidence retrieval** (local spans). Không dùng vector similarity để chọn giá trị của chỉ tiêu nếu structured key đã có. Query planner xác định entity/scope/period/template/trust/tier trước rank, nếu nhiều đáp án thì clarification. Local BM25 + embedding + rank fusion, rerank local optional. Chunk theo heading/note/table, giữ source location, numeric links khi verified; cover/toc/signature loại khỏi numeric index; page text có số chưa admission vẫn là source_quote, không tự là fact. Search on rejected/raw chỉ khi công cụ review có quyền, không nhập AnswerSet numeric.
+Tách **numeric structured retrieval** (SQL canonical selection, exact fact/calculation) và **text evidence retrieval** (local spans). Không dùng vector similarity để chọn giá trị của chỉ tiêu nếu structured key đã có. Query planner xác định entity/scope/period/template/trust/tier trước rank, nếu nhiều đáp án thì clarification. Local BM25 + embedding + rank fusion, rerank local optional. Chunk theo heading/note/table, giữ source location, numeric links khi verified; cover/toc/signature loại khỏi numeric index; page text có số chưa admission chỉ source viewer/review, không quote số vào financial answer (DATA_MODEL D.8). Search on rejected/raw chỉ khi công cụ review có quyền, không nhập AnswerSet numeric.
 
 Pipeline: parse intent → identify requirements → hard-filter → structured lookup + local search → rank → coverage/conflicts → evidence assembly. `EvidenceSet` giữ ranked refs, source spans cục bộ, coverage map, missing/conflicts; không gửi spans ra external provider. Tin tức/bối cảnh ngành qua approved connectors, date/quality/trust/citations; không làm nguồn thay thế BCTC hoặc thay financial score. URL BCTC chính thức phải qua ingestion, news chỉ context. Khi index trễ sau revision, kiểm snapshot ref và không dùng stale results; tìm lại hoặc caveat.
 
-Đo retrieval Recall@k, Precision@k, citation exact page/region, entity/period/scope match, numeric link correctness, duplicate contamination, retrieval time. Top-k strict5/useful10 là đề xuất cũ chưa calibration; thay khi có dev evidence, không tự mở filter để tăng recall. Embedding model artifact có license/hash, offline. Baseline BM25 + structured query hoạt động cả khi chưa cài embedding.
+Đo retrieval Recall@k, Precision@k, citation exact page/region, entity/period/scope match, numeric link correctness, duplicate contamination, retrieval time. Top-k strict5/useful10 là đề xuất chưa calibration; thay khi có dev evidence, không tự mở filter để tăng recall. Embedding model artifact có license/hash, offline. Baseline BM25 + structured query hoạt động cả khi chưa cài embedding.
 
 ---
 
@@ -18,7 +16,7 @@ Pipeline: parse intent → identify requirements → hard-filter → structured 
 
 ### 14.1 Agentic không đồng nghĩa vòng LLM tự do
 
-Core là một Orchestrator `single`, local typed state machine. LLM ngoài chỉ phân tích ý định và soạn từ descriptors mù giá trị; không nhận tool result raw và không tự thực thi. Agent được tự chọn công cụ bổ sung dựa trên typed feedback (missing/conflicts/requirements) mà không cần người dùng quyết từng OCR call. Điều phối tất định + policy, có thể bổ sung local planner sau khi chứng minh cần, nhưng mọi action vẫn schema/ACL/budget-validated. Đây là cách đạt autonomy trong ràng buộc bảo mật cũ. Không cần LangChain/đa-agent để bắt đầu.
+Core là một Orchestrator `single`, local typed state machine. LLM ngoài chỉ phân tích ý định và soạn từ descriptors mù giá trị; không nhận tool result raw và không tự thực thi. Agent được tự chọn công cụ bổ sung dựa trên typed feedback (missing/conflicts/requirements) mà không cần người dùng quyết từng OCR call. Điều phối tất định + policy, có thể bổ sung local planner sau khi chứng minh cần, nhưng mọi action vẫn schema/ACL/budget-validated. Đây là cách đạt autonomy trong ràng buộc bảo mật. Không cần LangChain/đa-agent để bắt đầu.
 
 ### 14.2 State machine theo lượt hỏi đáp
 
@@ -37,7 +35,9 @@ stateDiagram-v2
     Compose --> ValidateDraft
     ValidateDraft --> Render: valid
     ValidateDraft --> TemplateFallback: invalid after bounded retry
-    TemplateFallback --> Render
+    TemplateFallback --> ValidateFallback
+    ValidateFallback --> Render: closed grammar valid
+    ValidateFallback --> SafeFallback: invalid
     Render --> Verify
     Verify --> Output: receipt
     Verify --> SafeFallback: unsafe or irrecoverable
@@ -60,7 +60,7 @@ stateDiagram-v2
 
 ### 14.3 Tool Registry
 
-Giữ 16 tools trong S3 §8 (phụ lục 23.4). Bổ sung năng lực OCR theo **internal recovery ports**, không tự động mở external intent schema hoặc enum frozen. Đề xuất các công cụ chỉ đăng ký cho local orchestration sau review:
+Danh mục 16 tools tại mục 23.4. Bổ sung năng lực OCR theo **internal recovery ports**, không tự động mở external intent schema hoặc enum frozen. Đề xuất các công cụ chỉ đăng ký cho local orchestration sau review:
 
 | Tool/port | Input | Output/giới hạn |
 |---|---|---|
@@ -76,7 +76,7 @@ Nếu thay đổi ToolSpec/IntentAction sau freeze mới mà có finite enum, ph
 
 ### 14.4 Budget và hành vi thông minh
 
-Gợi ý cũ A34: max8 tool calls/run, 2 lần/tool, interactive deadline 15s, 2 retry transient trong deadline, 1 compose retry. Giữ là candidate config để đo, không KPI đã đạt. OCR job budget tách vì ingest có thể lâu hơn. Budget gồm steps, retries, OCR attempts, provider tokens/cost, wall time và resource leases. Stop nếu không có new evidence, loop plan fingerprint trùng, missing source không thể giải, hard denial, deadline. Trace ghi reasons, không chain-of-thought. Đề xuất eventual background ingestion theo job API có status, không trả giá trị chưa verify. User có quyền hủy job và thấy partial coverage.
+Cấu hình khởi điểm đề xuất: max8 tool calls/run, 2 lần/tool, interactive deadline 15s, 2 retry transient trong deadline, 1 compose retry. Giữ là candidate config để đo, không KPI đã đạt. OCR ingest có job deadline riêng; child recovery debit shared parent run budget A.5, không reset caps. Job ngoài deadline tương tác không mutate terminal answer. Budget gồm steps, retries, OCR attempts, provider tokens/cost, wall time và resource leases. Stop nếu không có new evidence, loop plan fingerprint trùng, missing source không thể giải, hard denial, deadline. Trace ghi reasons, không chain-of-thought. Đề xuất eventual background ingestion theo job API có status, không trả giá trị chưa verify. User có quyền hủy job và thấy partial coverage.
 
 ### 14.5 Kịch bản chức năng
 
@@ -93,7 +93,7 @@ Gợi ý cũ A34: max8 tool calls/run, 2 lần/tool, interactive deadline 15s, 2
 
 ---
 
-### 23.4 16 công cụ core (S3 §8)
+### 23.4 16 công cụ core
 
 | Tool | Input schema cốt lõi (ngoài ctx) | Output schema / quyền |
 | --- | --- | --- |
@@ -127,19 +127,19 @@ Gợi ý cũ A34: max8 tool calls/run, 2 lần/tool, interactive deadline 15s, 2
 | Sai tenant/entity/scope/period, unit unknown, required fact thiếu hoặc REJECTED | ABSTAIN claim | ABSTAIN claim |
 | A/B admitted và đủ essential | ANSWER, hoặc CAVEATS nếu có warning | Như Strict |
 | Thiếu optional | CAVEATS phần có bằng chứng | CAVEATS phần có bằng chứng |
-| C | Chặn raw | Có thể hiện raw với nhãn chưa xác minh, không dùng ratio/score |
+| C | Chặn financial claim; chỉ viewer/review có quyền | Như Strict; Useful không mở raw financial output |
 | D | Chặn | Chặn |
 | NOT_MEANINGFUL | Giá trị có thể hiển thị nếu đủ trust; giải thích, không score | Như Strict |
-| Q claim định tính | Direct evidence; không đủ thì bỏ hoặc ABSTAIN | Giả định ghi rõ, không biến suy luận thành sự kiện; core vẫn kiểm mọi assertion |
+| Q claim định tính | Typed semantic proof; không đủ thì bỏ hoặc ABSTAIN | Như Strict; assumption có nhãn không thay proof |
 | Assessment/official export | Strict | Force Strict |
 
-Kết quả chuẩn: `verdict`, `answer`, `evidence[]`, `calculations[]`, `assumptions[]`, `warnings[]`, `missing[]`, `next_actions[]`, `effective_mode`, `tier`, `snapshot_ref`, `policy_versions`, `trace_ref`, `verifier_receipt`. Các reason codes kế thừa MISSING_ITEM, MISSING_PERIOD, SCOPE_MISMATCH, UNIT_AMBIGUOUS, LOW_OCR_CONFIDENCE, UNVERIFIED_STATEMENT, CONFLICTING_SOURCES, NOT_APPLICABLE_RATIO, STALE_SOURCE, OUT_OF_DOMAIN; reason mới không thêm closed enums ngầm.
+Kết quả chuẩn: `verdict`, `answer`, `evidence[]`, `calculations[]`, `assumptions[]`, `warnings[]`, `missing[]`, `next_actions[]`, `effective_mode`, `tier`, `snapshot_ref`, `policy_versions`, `trace_ref`, `verifier_receipt`. Các reason codes đề xuất MISSING_ITEM, MISSING_PERIOD, SCOPE_MISMATCH, UNIT_AMBIGUOUS, LOW_OCR_CONFIDENCE, UNVERIFIED_STATEMENT, CONFLICTING_SOURCES, NOT_APPLICABLE_RATIO, STALE_SOURCE, OUT_OF_DOMAIN; reason mới không thêm closed enums ngầm.
 
 ### 15.2 Số và lời giải thích đều phải được kiểm
 
-`AnswerSet` cục bộ gồm typed numeric claims (fact/calculation refs, value, measure/unit, label, period, scope, entity, basis, allowed displays), status/caveats/warnings, qualitative claim descriptors và evidence table. Composer chỉ nhận value-blind view. `AnswerDraft` gồm prose/claim_ref/warning_ref/entity_ref; prose cấm số/tên và assertion ngoài approved descriptors, giới hạn từ vựng, local template nếu không chắc. OutputValidator kiểm schema, unknown/required references, warning/status coverage, prose guard; local renderer bind claim atomically (không tách số thành chuỗi để gán nhầm nhãn); chèn warnings nguyên văn. Final Verifier kiểm cả content binding và scope/period/unit/currency/sign/variant, tên, metadata dates/pages/codes, citations, policy, ACL, unsupported statements. Cần tests số Unicode/viết bằng chữ, percent, âm trong ngoặc, tỷ/triệu, nhãn ROA/ROE đổi chỗ. Regex đơn thuần không đủ chứng minh mọi mệnh đề.
+`AnswerSet` cục bộ giữ NumericClaim, SemanticClaim, warnings/status, evidence và multi-period manifest. Composer chỉ nhận value-blind view; Closed Draft Grammar và proof predicates có nguồn chính ở A.4. Không có arbitrary prose. Template cũng tạo draft cùng grammar; local OutputValidator → renderer → final Verifier là bắt buộc cho mọi financial sink.
 
-Nếu draft sai: tối đa một lần recompose với mã lỗi an toàn, rồi template; template đi cùng pipeline. Renderer sai: block, không gửi giá trị lỗi cho provider. Cuối cùng trả ABSTAIN tối thiểu có kiểm chứng, không phát bytes sai. Receipt bind output hash, AnswerSet hash, snapshot/policy/mode, verifier version; export official re-evaluate Strict rồi verify lại, không reuse receipt cho nội dung đã sửa. CLI/UI/HTTP/export/SSE đều không bypass.
+Nếu draft sai: tối đa một recompose trong **global** budget A.5, sau đó local template cùng pipeline. Renderer/Verifier fail thì block; trả verified local ABSTAIN/status-only nếu còn có thể verify, nếu không chỉ typed error không financial payload. Receipt authoritative theo A.4, không dùng client-computable hash làm quyền xác nhận. Official export re-evaluate Strict, current authorization và verify exact artifact mới.
 
 ---
 
@@ -174,15 +174,35 @@ Execution history lưu fingerprint, reason, result refs; không lưu raw chain-o
 
 ### A.2 Claim-level evidence và retrieval
 
-Structured retrieval ưu tiên entity/scope/period + concept; hybrid BM25/vector/rerank cục bộ cho note text. Lọc ACL/revision/tier trước rank và kiểm lại lúc render. Numeric claim không lấy từ chunk, raw snippet hay user number; dùng fact/calculation. Qualitative question về note trả extractive quote (source page/span), không gửi snippet để tóm tắt ngoài. Relation như "ROE tăng" do kernel so sánh cùng basis, không tự model kết luận từ descriptors. Citation binds exact claim/ref; stale index hoặc snapshot mismatch → missing, recovery có budget.
+Structured retrieval ưu tiên entity/scope/period + concept; hybrid BM25/vector/rerank cục bộ cho note text. Lọc ACL/revision/tier trước rank và kiểm lại lúc render. Numeric claim không lấy từ chunk, raw snippet hay user number; dùng fact/calculation. Qualitative question về note dùng local typed source assertion (source page/span, authority rõ), theo DATA_MODEL D.8; raw unadmitted numbers chỉ dẫn source viewer/review. Không gửi snippet để tóm tắt ngoài. Relation như "ROE tăng" do kernel so sánh cùng basis, không tự model kết luận từ descriptors. Citation binds exact claim/ref; stale index hoặc snapshot mismatch → missing, recovery có budget.
 
 ### A.3 Acceptance scenarios (bắt buộc)
 
 - Câu hỏi thiếu company/period/scope → một clarification local, không tự latest. User đưa số sai → verify_user_claim local, không tin số user.
 - Agent thiếu B01 opening → list_periods / retrieve, nếu không có thì unavailable hoặc approved closing variant với caveat; không bịa bình quân.
 - OCR discrepancy → typed recovery; chỉ publish candidate có source proof qua validator; unresolved → CAVEATS/ABSTAIN đúng dependency.
-- D/raw bị chặn mọi mode; C chỉ raw hữu ích có nhãn, không ratio/grade. Kỳ riêng/hợp nhất không hoán đổi.
+- C/D không official financial claims hoặc Kernel trong mọi mode; C chỉ source viewer/review có quyền. Kỳ riêng/hợp nhất không hoán đổi.
 - Draft tráo nhãn/scope/sign, bỏ warning, dùng số chữ/Unicode, fake citation → reject; local template cũng phải qua Verifier; tampered receipt → block.
 - Provider disabled, quota exhausted, query injection, tool forbidden, stale snapshot, cancellation → safe fallback, trace; no unauthorized effect.
 
 M5 cần vertical slice PDF thật dev hoặc approved fixture → evidence → local Agent → output receipt; test fixture-only và real input báo riêng. M8 so A0/A1 cùng trust policy, đo answerability, recovery, unsupported claims và tài nguyên; không dùng lời giải thích trôi chảy như bằng chứng Agent đúng.
+
+### A.4 Typed Semantic Claims, Closed Draft Grammar và Verification Receipt
+
+Nguồn chính cho output semantics. `SemanticClaim` có id, predicate/type, subject/concept refs, exact selection/period/basis, proof refs, authority (local calculation/source-reported assertion), status và approved phrase IDs. Ví dụ `INCREASED` cần comparable current/prior calculations + deterministic comparison; `PROLONGED_NEGATIVE` cần approved Trend predicate; `SOURCE_REPORTS_CAUSE` cần exact local source span, scope và attribution. Correlation không chứng minh cause; source tự giải thích không thành independently established causality. Unknown/unproven predicate bị loại, kể cả “không có rủi ro”, “đã kiểm toán”, “ổn định” hay kết nối “do đó/bởi vì”. Audit assertions theo DATA_MODEL D.8. NumericClaim chỉ admitted fact/calculation, giữ label/value/unit/period/scope/variant/citations trong một binding bất khả tách.
+
+`AnswerDraft` là cây đóng, versioned, có bounded node/depth limits: sequence/section/list và leaf `phrase_ref`, `claim_ref`, `relation_ref`, `warning_ref`, `entity_ref`, `citation_ref`. Leaf chỉ IDs thuộc run-scoped ReferenceManifest; không `prose`, raw text/HTML/Markdown, free connector, numeric value, name, URL hay arbitrary attributes. Phrase registry local có semantics/slot types; relations chỉ dùng SemanticClaim đã approved, không dùng phrase trung tính để chèn causal assertion. Unknown node/field/ref, duplicated/missing mandatory warnings/status hoặc incompatible ordering → reject. Composer có thể sắp xếp các lựa chọn cho phép, không tạo meaning mới. Metadata dates/codes/pages là typed refs riêng, không financial amounts trá hình.
+
+OutputValidator kiểm tree schema/refs/required coverage và semantic compatibility. Renderer local bind exact allowed display, phrase, relation, warning và server citation. Final Verifier độc lập traversal đối chiếu rendered claim bindings/coverage và artifact bytes với AnswerSet/manifest/profile/policy: value/sign/mark, label/entity/period/scope/unit/basis/variant, semantic predicates/attribution và current ACL. Không chỉ regex tìm số. Payload source snippets không đi qua composer; inert source viewer/review là envelope riêng không gắn financial accuracy receipt.
+
+**Receipt design đề xuất:** final Verifier server là issuer duy nhất. Sau successful verify, lưu append-only receipt trong authoritative server store, trả opaque unpredictable receipt ID. Record bind exact artifact digest, AnswerSet/ReferenceManifest hashes, MultiPeriodSnapshotManifest, calculation/policy/profile versions, tenant/principal/effective tier+mode, verifier version/time và authorization decision ref. Hash do client tính không đủ authority. Consumer lookup record qua authenticated service, kiểm artifact hash/selection/tenant/version/current access và không revoked/tombstoned; missing/forged/cross-tenant/stale-context receipt → deny.
+
+Canonical byte representation (JSON canonicalization/MD bytes/XLSX exact bytes), hash algorithm và wire layout **còn DRAFT**, chọn/test trước sink M5/M7, không freeze ở M0.03. Receipt metadata nằm ngoài hashed payload (envelope/sidecar); không tự hash receipt vào chính artifact. Structured direct financial endpoints cũng là một artifact qua cùng Gate/typed-claims/renderer/Verifier; không trả RatioResult trực tiếp rồi tự gắn hash. HTTP/CLI/UI/download/export/cache-hit đều delivery-check; SSE chỉ progress + authorized result_ref. Source viewer/review receipt chỉ chứng thực access/provenance nếu có, không claim accuracy. Tamper payload, receipt, manifest, role/tier/cancel/delete races là acceptance M5/M7.
+
+### A.5 Local user-claim verification và shared execution budget
+
+`verify_user_claim` là local operation của Agent/ToolRegistry, không external LLM task và không thêm unrestricted tool. Input: user literal giữ trong run-local protected map, typed concept/selection/basis, comparison request và execution context. User value là untrusted **claim-to-check**, không candidate/fact. Local normalizer kiểm numeric profile, lấy authorized admitted snapshot/calculation; compare theo approved exact/precision policy cùng unit/period/scope. Output typed MATCH/MISMATCH/UNAVAILABLE/AMBIGUOUS + trusted evidence/calculation refs, reason/warnings và semantic proof; final financial response qua A.4. Unsupported unit/tolerance/basis → unavailable/clarify, không tự chọn tolerance; không promote user value, không gửi số hoặc context nguồn ra Gateway.
+
+Một run có monotonic deadline và shared budget ledger. `logical_tool_calls` đếm mỗi tool invocation được planner chấp nhận (poll/status/retrieve cũng tính), `physical_attempts` đếm từng actual execution/retry kể cả lỗi; child OCR/Gateway có sub-budget nhưng mọi debit atomically vào parent, không reset khi đổi provider/tool/attempt ID. Fingerprint gồm task/selection/source revision/region/operation/options để nhận diện lặp thực sự. Tool cap8, per-tool2, wall15s và retry2 là proposals, chưa effective profile; trước M5 phải đặt rõ tổng và child caps + reserved local validation/render/verify time. Compose cap tính cả schema retry, recompose và provider fallback, không nhân các cap con.
+
+Stop khi requirements đủ, không tiến bộ/fingerprint lặp, hết budget/deadline, missing source hoặc denied policy. Agent có thể submit authorized recovery job rồi trả verified pending/missing status trong deadline. Run terminal không được late job sửa AnswerSet/result/receipt; job mới hoàn tất chỉ có thể dùng trong run mới được authorize, hoặc continuation **chưa terminal** còn parent budget và repin/recompute theo DATA_MODEL D.7. Recovery không tự approve human review; authorization/fencing theo ARCHITECTURE §11.6 và SECURITY S.4.

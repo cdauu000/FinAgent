@@ -1,8 +1,6 @@
 # UI/UX — giao diện nghiệp vụ và review workbench
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §17; S1 §23; S2 D11; prior user requirement for professional, simple UI. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## 1. Phạm vi và nguyên tắc
 
@@ -29,8 +27,12 @@ Desktop layout: left source page navigation/thumbnail, center original document/
 
 ## 4. Agent output and accessibility
 
-Answer states: ANSWER, ANSWER_WITH_CAVEATS, ABSTAIN; separate ingestion status, trust grade, audit status and applicability. Missing or blocked value displays reason, never zero. Citation click opens authorized crop/page and evidence context; calculation detail shows inputs, formula/version/basis. Source warning remains visible in export. C raw only Useful with unverified label. No grade if POLICY_UNAPPROVED. Chart gaps for missing periods, no interpolation that implies real data. Show units/currency, scope and period always; precise raw amount accessible. SSE only progress/result_ref; completed answer via verified GET. UI handles slow job, no provider available, denied permissions, missing template, partial and offline errors distinctly. No fabricated answer animation.
+Answer states: ANSWER, ANSWER_WITH_CAVEATS, ABSTAIN; separate ingestion status, trust grade, audit status and applicability. Missing or blocked value displays reason, never zero. Citation click opens authorized crop/page and evidence context; calculation detail shows inputs, formula/version/basis. Source warning remains visible in export. C raw chỉ trong source viewer/review có quyền, không official answer/panel tài chính dù Useful; D giữ quarantine/review. Viewer hiển thị composed source + source coverage/clipping và ContextBinding, không giả là admitted output. No grade if POLICY_UNAPPROVED. Chart gaps for missing periods, no interpolation that implies real data. Show units/currency, scope and period always; precise raw amount accessible. SSE only progress/result_ref; completed answer via verified GET. UI handles slow job, no provider available, denied permissions, missing template, partial and offline errors distinctly. No fabricated answer animation.
 
 ## 5. Acceptance
 
 Use actual API contract tests, keyboard/focus and contrast review, narrow viewport, large data table, localization, long numbers without JS precision loss, citation/revision stale, no unauthorized crop, export receipt, error/empty/loading/partial states. User testing with financial report workflow before design lock. M9 frontend technology choice pending; no default large framework installed by this package. User-friendly UI cannot bypass any Gate, role or budget. See ARCHITECTURE, AGENT_CORE_DESIGN, DATA_MODEL and SECURITY_POLICY.
+
+### 4.1 Authority và delivery
+
+Hiển thị riêng source-reported audit assertion (ghi rõ “nguồn báo cáo cho biết”), signature appearance, cryptographic signature verification, independently verified audit evidence và FinAgent validation; không dùng một badge audited chung (DATA_MODEL D.8). Tách assertion kỳ comparative khỏi current kỳ. Financial UI chỉ render artifact có server-issued Verification Receipt còn hợp lệ và current authorization; client hash/JSON trực tiếp không là proof. OCF14 có thể hiện ở Liquidity nhưng contribution chỉ Cash Flow; POLICY_UNAPPROVED không score/bands/caps. Inert source rendering/citations theo SECURITY S.6.

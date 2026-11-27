@@ -1,0 +1,159 @@
+{
+  "$defs": {
+    "Affine": {
+      "additionalProperties": false,
+      "properties": {
+        "a": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "A",
+          "type": "number"
+        },
+        "b": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "B",
+          "type": "number"
+        },
+        "c": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "C",
+          "type": "number"
+        },
+        "d": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "D",
+          "type": "number"
+        },
+        "e": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "E",
+          "type": "number"
+        },
+        "f": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "F",
+          "type": "number"
+        }
+      },
+      "required": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "title": "Affine",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    }
+  },
+  "$id": "urn:finagent:m1:ImageOccurrence:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bbox": {
+      "$ref": "#/$defs/Box"
+    },
+    "clipping": {
+      "const": "unknown",
+      "default": "unknown",
+      "title": "Clipping",
+      "type": "string"
+    },
+    "embedded_dpi": {
+      "default": null,
+      "title": "Embedded Dpi",
+      "type": "null"
+    },
+    "independent_evidence": {
+      "const": false,
+      "default": false,
+      "title": "Independent Evidence",
+      "type": "boolean"
+    },
+    "matrix": {
+      "$ref": "#/$defs/Affine"
+    },
+    "occurrence_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Occurrence Id",
+      "type": "string"
+    },
+    "pixel_height": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Pixel Height",
+      "type": "integer"
+    },
+    "pixel_width": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Pixel Width",
+      "type": "integer"
+    },
+    "placement_ppi_x": {
+      "title": "Placement Ppi X",
+      "type": "number"
+    },
+    "placement_ppi_y": {
+      "title": "Placement Ppi Y",
+      "type": "number"
+    }
+  },
+  "required": [
+    "occurrence_id",
+    "bbox",
+    "matrix",
+    "pixel_width",
+    "pixel_height",
+    "placement_ppi_x",
+    "placement_ppi_y"
+  ],
+  "title": "ImageOccurrence",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

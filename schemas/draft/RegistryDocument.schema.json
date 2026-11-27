@@ -1,0 +1,451 @@
+{
+  "$defs": {
+    "ArtifactId": {
+      "description": "Exact model artifact identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "ArtifactId",
+      "type": "string"
+    },
+    "ArtifactSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "ancestry_state": {
+          "enum": [
+            "known",
+            "unknown"
+          ],
+          "title": "Ancestry State",
+          "type": "string"
+        },
+        "architecture": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Architecture",
+          "type": "string"
+        },
+        "artifact_id": {
+          "$ref": "#/$defs/ArtifactId"
+        },
+        "component": {
+          "enum": [
+            "detector",
+            "recognizer",
+            "structure",
+            "dictionary"
+          ],
+          "title": "Component",
+          "type": "string"
+        },
+        "license_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "License Ref",
+          "type": "string"
+        },
+        "lineage_roots": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Lineage Roots",
+          "type": "array"
+        },
+        "parent_artifacts": {
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "maxItems": 16,
+          "title": "Parent Artifacts",
+          "type": "array"
+        },
+        "rights_status": {
+          "enum": [
+            "UNREVIEWED",
+            "DEVELOPMENT_ONLY",
+            "REVIEWED_SCOPE",
+            "REVOKED"
+          ],
+          "title": "Rights Status",
+          "type": "string"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 5,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "component",
+        "sha256",
+        "architecture",
+        "version",
+        "lineage_roots",
+        "parent_artifacts",
+        "ancestry_state",
+        "license_ref",
+        "rights_status",
+        "source_ref"
+      ],
+      "title": "ArtifactSpec",
+      "type": "object"
+    },
+    "BackendSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "architecture": {
+          "enum": [
+            "AMD64",
+            "x86_64",
+            "arm64",
+            "aarch64"
+          ],
+          "title": "Architecture",
+          "type": "string"
+        },
+        "backend_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Backend Id",
+          "type": "string"
+        },
+        "device": {
+          "enum": [
+            "cpu",
+            "gpu"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "os": {
+          "enum": [
+            "win32",
+            "linux",
+            "darwin"
+          ],
+          "title": "Os",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 5,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "backend_id",
+        "version",
+        "device",
+        "os",
+        "architecture"
+      ],
+      "title": "BackendSpec",
+      "type": "object"
+    },
+    "EngineId": {
+      "description": "Engine bundle identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "EngineId",
+      "type": "string"
+    },
+    "EngineSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_ids": {
+          "items": {
+            "$ref": "#/$defs/ArtifactId"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Artifact Ids",
+          "type": "array"
+        },
+        "backend_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Backend Id",
+          "type": "string"
+        },
+        "capabilities": {
+          "items": {
+            "enum": [
+              "detect",
+              "recognize",
+              "layout",
+              "table"
+            ],
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "engine_id": {
+          "$ref": "#/$defs/EngineId"
+        },
+        "qualification_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Qualification Ref"
+        },
+        "status": {
+          "enum": [
+            "candidate",
+            "qualified",
+            "disabled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 5,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "engine_id",
+        "version",
+        "backend_id",
+        "artifact_ids",
+        "capabilities",
+        "status",
+        "qualification_ref"
+      ],
+      "title": "EngineSpec",
+      "type": "object"
+    },
+    "NumericProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "calculation_rounding": {
+          "enum": [
+            "HALF_EVEN",
+            "HALF_UP"
+          ],
+          "title": "Calculation Rounding",
+          "type": "string"
+        },
+        "display_rounding": {
+          "enum": [
+            "HALF_EVEN",
+            "HALF_UP"
+          ],
+          "title": "Display Rounding",
+          "type": "string"
+        },
+        "display_scale": {
+          "maximum": 1024,
+          "minimum": 0,
+          "title": "Display Scale",
+          "type": "integer"
+        },
+        "division_scale": {
+          "maximum": 1024,
+          "minimum": 0,
+          "title": "Division Scale",
+          "type": "integer"
+        },
+        "max_abs": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Max Abs",
+          "type": "string"
+        },
+        "max_integer_digits": {
+          "maximum": 1024,
+          "minimum": 1,
+          "title": "Max Integer Digits",
+          "type": "integer"
+        },
+        "max_scale": {
+          "maximum": 1024,
+          "minimum": 0,
+          "title": "Max Scale",
+          "type": "integer"
+        },
+        "max_token_chars": {
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Max Token Chars",
+          "type": "integer"
+        },
+        "precision": {
+          "maximum": 1024,
+          "minimum": 1,
+          "title": "Precision",
+          "type": "integer"
+        },
+        "profile_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Profile Id",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "synthetic",
+            "development"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 5,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "profile_id",
+        "version",
+        "purpose",
+        "max_integer_digits",
+        "precision",
+        "max_scale",
+        "max_abs",
+        "max_token_chars",
+        "division_scale",
+        "calculation_rounding",
+        "display_scale",
+        "display_rounding"
+      ],
+      "title": "NumericProfile",
+      "type": "object"
+    },
+    "RegistryBundle": {
+      "additionalProperties": false,
+      "properties": {
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/ArtifactSpec"
+          },
+          "maxItems": 128,
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "backends": {
+          "items": {
+            "$ref": "#/$defs/BackendSpec"
+          },
+          "maxItems": 64,
+          "title": "Backends",
+          "type": "array"
+        },
+        "bundle_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Bundle Id",
+          "type": "string"
+        },
+        "engines": {
+          "items": {
+            "$ref": "#/$defs/EngineSpec"
+          },
+          "maxItems": 64,
+          "title": "Engines",
+          "type": "array"
+        },
+        "numeric_profiles": {
+          "items": {
+            "$ref": "#/$defs/NumericProfile"
+          },
+          "maxItems": 64,
+          "title": "Numeric Profiles",
+          "type": "array"
+        },
+        "schema_version": {
+          "const": "0.1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 64,
+          "minLength": 5,
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "bundle_id",
+        "version",
+        "numeric_profiles",
+        "backends",
+        "artifacts",
+        "engines"
+      ],
+      "title": "RegistryBundle",
+      "type": "object"
+    }
+  },
+  "$id": "urn:finagent:m0:RegistryDocument:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bundle": {
+      "$ref": "#/$defs/RegistryBundle"
+    },
+    "content_sha256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "bundle",
+    "content_sha256"
+  ],
+  "title": "RegistryDocument",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

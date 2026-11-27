@@ -1,0 +1,31 @@
+{
+  "$id": "urn:finagent:m0:StockPeriod:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "as_of": {
+      "format": "date",
+      "title": "As Of",
+      "type": "string"
+    },
+    "fiscal_year": {
+      "maximum": 9999,
+      "minimum": 1,
+      "title": "Fiscal Year",
+      "type": "integer"
+    },
+    "kind": {
+      "const": "stock",
+      "default": "stock",
+      "title": "Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "as_of",
+    "fiscal_year"
+  ],
+  "title": "StockPeriod",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

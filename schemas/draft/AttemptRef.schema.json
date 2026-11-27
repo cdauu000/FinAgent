@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "AttemptId": {
+      "description": "Physical attempt identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "AttemptId",
+      "type": "string"
+    },
+    "LeaseId": {
+      "description": "Resource lease reference, not an allocation authority.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "LeaseId",
+      "type": "string"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "TaskId": {
+      "description": "Logical task identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TaskId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:AttemptRef:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attempt_id": {
+      "$ref": "#/$defs/AttemptId"
+    },
+    "epoch": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "title": "Epoch",
+      "type": "integer"
+    },
+    "lease_id": {
+      "$ref": "#/$defs/LeaseId"
+    },
+    "owner_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Owner Id",
+      "type": "string"
+    },
+    "source_revision": {
+      "$ref": "#/$defs/RevisionId"
+    },
+    "task_id": {
+      "$ref": "#/$defs/TaskId"
+    }
+  },
+  "required": [
+    "task_id",
+    "attempt_id",
+    "epoch",
+    "lease_id",
+    "owner_id",
+    "source_revision"
+  ],
+  "title": "AttemptRef",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

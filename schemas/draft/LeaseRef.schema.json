@@ -1,0 +1,198 @@
+{
+  "$defs": {
+    "AttemptId": {
+      "description": "Physical attempt identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "AttemptId",
+      "type": "string"
+    },
+    "AttemptRef": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/AttemptId"
+        },
+        "epoch": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "lease_id": {
+          "$ref": "#/$defs/LeaseId"
+        },
+        "owner_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Owner Id",
+          "type": "string"
+        },
+        "source_revision": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "required": [
+        "task_id",
+        "attempt_id",
+        "epoch",
+        "lease_id",
+        "owner_id",
+        "source_revision"
+      ],
+      "title": "AttemptRef",
+      "type": "object"
+    },
+    "Deadline": {
+      "additionalProperties": false,
+      "properties": {
+        "clock_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Clock Id",
+          "type": "string"
+        },
+        "monotonic_ms": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Monotonic Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clock_id",
+        "monotonic_ms"
+      ],
+      "title": "Deadline",
+      "type": "object"
+    },
+    "LeaseId": {
+      "description": "Resource lease reference, not an allocation authority.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "LeaseId",
+      "type": "string"
+    },
+    "ResourceBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "cache_bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Cache Bytes",
+          "type": "integer"
+        },
+        "cpu_slots": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Cpu Slots",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "max_batch_items": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Batch Items",
+          "type": "integer"
+        },
+        "max_inflight_pixels": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Inflight Pixels",
+          "type": "integer"
+        },
+        "max_threads": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Max Threads",
+          "type": "integer"
+        },
+        "ram_bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Ram Bytes",
+          "type": "integer"
+        },
+        "temp_bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Temp Bytes",
+          "type": "integer"
+        },
+        "vram_bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Vram Bytes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ram_bytes",
+        "vram_bytes",
+        "temp_bytes",
+        "cache_bytes",
+        "cpu_slots",
+        "max_threads",
+        "max_inflight_pixels",
+        "max_batch_items",
+        "max_attempts"
+      ],
+      "title": "ResourceBudget",
+      "type": "object"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "TaskId": {
+      "description": "Logical task identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TaskId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m0:LeaseRef:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "attempt": {
+      "$ref": "#/$defs/AttemptRef"
+    },
+    "budget": {
+      "$ref": "#/$defs/ResourceBudget"
+    },
+    "expiry": {
+      "$ref": "#/$defs/Deadline"
+    },
+    "lease_id": {
+      "$ref": "#/$defs/LeaseId"
+    }
+  },
+  "required": [
+    "lease_id",
+    "attempt",
+    "expiry",
+    "budget"
+  ],
+  "title": "LeaseRef",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

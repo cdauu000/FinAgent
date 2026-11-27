@@ -1,0 +1,105 @@
+{
+  "$id": "urn:finagent:m0:NumericProfile:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "calculation_rounding": {
+      "enum": [
+        "HALF_EVEN",
+        "HALF_UP"
+      ],
+      "title": "Calculation Rounding",
+      "type": "string"
+    },
+    "display_rounding": {
+      "enum": [
+        "HALF_EVEN",
+        "HALF_UP"
+      ],
+      "title": "Display Rounding",
+      "type": "string"
+    },
+    "display_scale": {
+      "maximum": 1024,
+      "minimum": 0,
+      "title": "Display Scale",
+      "type": "integer"
+    },
+    "division_scale": {
+      "maximum": 1024,
+      "minimum": 0,
+      "title": "Division Scale",
+      "type": "integer"
+    },
+    "max_abs": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "title": "Max Abs",
+      "type": "string"
+    },
+    "max_integer_digits": {
+      "maximum": 1024,
+      "minimum": 1,
+      "title": "Max Integer Digits",
+      "type": "integer"
+    },
+    "max_scale": {
+      "maximum": 1024,
+      "minimum": 0,
+      "title": "Max Scale",
+      "type": "integer"
+    },
+    "max_token_chars": {
+      "maximum": 4096,
+      "minimum": 1,
+      "title": "Max Token Chars",
+      "type": "integer"
+    },
+    "precision": {
+      "maximum": 1024,
+      "minimum": 1,
+      "title": "Precision",
+      "type": "integer"
+    },
+    "profile_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Profile Id",
+      "type": "string"
+    },
+    "purpose": {
+      "enum": [
+        "synthetic",
+        "development"
+      ],
+      "title": "Purpose",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 64,
+      "minLength": 5,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[A-Za-z0-9.-]+)?$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "profile_id",
+    "version",
+    "purpose",
+    "max_integer_digits",
+    "precision",
+    "max_scale",
+    "max_abs",
+    "max_token_chars",
+    "division_scale",
+    "calculation_rounding",
+    "display_scale",
+    "display_rounding"
+  ],
+  "title": "NumericProfile",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

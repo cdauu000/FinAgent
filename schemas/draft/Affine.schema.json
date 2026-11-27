@@ -1,0 +1,54 @@
+{
+  "$id": "urn:finagent:m0:Affine:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "a": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "A",
+      "type": "number"
+    },
+    "b": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "B",
+      "type": "number"
+    },
+    "c": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "C",
+      "type": "number"
+    },
+    "d": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "D",
+      "type": "number"
+    },
+    "e": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "E",
+      "type": "number"
+    },
+    "f": {
+      "maximum": 1000000000.0,
+      "minimum": -1000000000.0,
+      "title": "F",
+      "type": "number"
+    }
+  },
+  "required": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f"
+  ],
+  "title": "Affine",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

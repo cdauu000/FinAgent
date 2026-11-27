@@ -1,0 +1,1000 @@
+{
+  "$defs": {
+    "BindingEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "asserted_value": {
+          "maxLength": 4096,
+          "title": "Asserted Value",
+          "type": "string"
+        },
+        "disposition": {
+          "enum": [
+            "supports",
+            "opposes"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/EvidenceRef"
+        },
+        "field": {
+          "enum": [
+            "concept",
+            "period",
+            "scope",
+            "measure",
+            "currency",
+            "unit_multiplier",
+            "precision",
+            "basis",
+            "row_role",
+            "column_role",
+            "header_path",
+            "continuation"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "document",
+            "statement",
+            "table",
+            "subtable",
+            "header",
+            "row",
+            "column",
+            "cell"
+          ],
+          "title": "Level",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "level",
+        "evidence",
+        "asserted_value",
+        "disposition"
+      ],
+      "title": "BindingEvidence",
+      "type": "object"
+    },
+    "Box": {
+      "additionalProperties": false,
+      "properties": {
+        "x0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "maximum": 1000000000.0,
+          "minimum": -1000000000.0,
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "Box",
+      "type": "object"
+    },
+    "ContextBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguities": {
+          "items": {
+            "enum": [
+              "concept",
+              "period",
+              "scope",
+              "measure",
+              "currency",
+              "unit_multiplier",
+              "precision",
+              "basis",
+              "row_role",
+              "column_role",
+              "header_path",
+              "continuation"
+            ],
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Ambiguities",
+          "type": "array"
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Basis"
+        },
+        "column_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Column Id"
+        },
+        "column_role": {
+          "anyOf": [
+            {
+              "enum": [
+                "code",
+                "note",
+                "value",
+                "cost",
+                "book",
+                "repayable",
+                "percent",
+                "count",
+                "label",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Column Role"
+        },
+        "concept": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Concept"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Currency"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/BindingEvidence"
+          },
+          "maxItems": 256,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "header_path": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Header Path",
+          "type": "array"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "enum": [
+                "amount",
+                "count",
+                "ratio",
+                "per_share",
+                "metadata_range",
+                "unsupported"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Measure"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "flow": "#/$defs/FlowPeriod",
+                  "stock": "#/$defs/StockPeriod"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/StockPeriod"
+                },
+                {
+                  "$ref": "#/$defs/FlowPeriod"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Period"
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourcePrecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "row_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Row Id"
+        },
+        "row_role": {
+          "anyOf": [
+            {
+              "enum": [
+                "opening",
+                "movement",
+                "closing",
+                "total",
+                "memo",
+                "detail",
+                "label",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Row Role"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "enum": [
+                "separate",
+                "consolidated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scope"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "state": {
+          "enum": [
+            "RESOLVED",
+            "AMBIGUOUS",
+            "CONFLICTING",
+            "UNKNOWN"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "statement_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Statement Id"
+        },
+        "subtable_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Subtable Id"
+        },
+        "table_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Table Id"
+        },
+        "unit_multiplier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DecimalValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "document_id",
+        "statement_id",
+        "table_id",
+        "subtable_id",
+        "header_path",
+        "row_id",
+        "column_id",
+        "row_role",
+        "column_role",
+        "concept",
+        "period",
+        "scope",
+        "measure",
+        "currency",
+        "unit_multiplier",
+        "precision",
+        "basis",
+        "state",
+        "ambiguities",
+        "evidence"
+      ],
+      "title": "ContextBinding",
+      "type": "object"
+    },
+    "CoordinateSpace": {
+      "additionalProperties": false,
+      "properties": {
+        "bounds": {
+          "$ref": "#/$defs/Box"
+        },
+        "orientation": {
+          "enum": [
+            "original",
+            "display",
+            "raster"
+          ],
+          "title": "Orientation",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "top_left",
+            "bottom_left"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "space_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Space Id",
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "pdf_point",
+            "pixel"
+          ],
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_id",
+        "unit",
+        "orientation",
+        "origin",
+        "bounds"
+      ],
+      "title": "CoordinateSpace",
+      "type": "object"
+    },
+    "DecimalValue": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "decimal",
+          "default": "decimal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "scale": {
+          "maximum": 1024,
+          "minimum": 0,
+          "title": "Scale",
+          "type": "integer"
+        },
+        "value": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "scale"
+      ],
+      "title": "DecimalValue",
+      "type": "object"
+    },
+    "DocumentId": {
+      "description": "Logical document identity, independent of filename.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "DocumentId",
+      "type": "string"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "synthetic",
+            "native_observation",
+            "ocr_observation",
+            "human_review"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "region": {
+          "$ref": "#/$defs/RegionRef"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "region",
+        "kind"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "FlowPeriod": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "format": "date",
+          "title": "End",
+          "type": "string"
+        },
+        "fiscal_year": {
+          "maximum": 9999,
+          "minimum": 1,
+          "title": "Fiscal Year",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "flow",
+          "default": "flow",
+          "title": "Kind",
+          "type": "string"
+        },
+        "months": {
+          "anyOf": [
+            {
+              "maximum": 24,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Months"
+        },
+        "period_type": {
+          "enum": [
+            "quarter",
+            "ytd",
+            "annual",
+            "other"
+          ],
+          "title": "Period Type",
+          "type": "string"
+        },
+        "quarter": {
+          "anyOf": [
+            {
+              "maximum": 4,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quarter"
+        },
+        "start": {
+          "format": "date",
+          "title": "Start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "period_type",
+        "fiscal_year"
+      ],
+      "title": "FlowPeriod",
+      "type": "object"
+    },
+    "NativeCell": {
+      "additionalProperties": false,
+      "properties": {
+        "cell_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Cell Id",
+          "type": "string"
+        },
+        "column_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Column Id",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/ContextBinding"
+        },
+        "header_candidate": {
+          "title": "Header Candidate",
+          "type": "boolean"
+        },
+        "raw_text": {
+          "maxLength": 4096,
+          "title": "Raw Text",
+          "type": "string"
+        },
+        "region": {
+          "$ref": "#/$defs/RegionRef"
+        },
+        "role_candidates": {
+          "items": {
+            "enum": [
+              "amount",
+              "ratio",
+              "count",
+              "date",
+              "duration",
+              "statement_code",
+              "note_reference",
+              "header",
+              "footer",
+              "metadata",
+              "unknown",
+              "per_share"
+            ],
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Role Candidates",
+          "type": "array"
+        },
+        "row_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+          "title": "Row Id",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "UNRESOLVED",
+            "AMBIGUOUS"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "word_ids": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "maxItems": 1024,
+          "minItems": 1,
+          "title": "Word Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "cell_id",
+        "row_id",
+        "column_id",
+        "region",
+        "raw_text",
+        "word_ids",
+        "header_candidate",
+        "role_candidates",
+        "state",
+        "context"
+      ],
+      "title": "NativeCell",
+      "type": "object"
+    },
+    "PageId": {
+      "description": "Page identity, independent of the printed page label.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "PageId",
+      "type": "string"
+    },
+    "PageRef": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "$ref": "#/$defs/PageId"
+        },
+        "physical_index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Physical Index",
+          "type": "integer"
+        },
+        "physical_number": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Physical Number",
+          "type": "integer"
+        },
+        "printed_label": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printed Label"
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        }
+      },
+      "required": [
+        "source",
+        "page_id",
+        "physical_index",
+        "physical_number"
+      ],
+      "title": "PageRef",
+      "type": "object"
+    },
+    "RegionId": {
+      "description": "Source region identity, not a printed statement code.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RegionId",
+      "type": "string"
+    },
+    "RegionRef": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "$ref": "#/$defs/Box"
+        },
+        "page": {
+          "$ref": "#/$defs/PageRef"
+        },
+        "region_id": {
+          "$ref": "#/$defs/RegionId"
+        },
+        "space": {
+          "$ref": "#/$defs/CoordinateSpace"
+        }
+      },
+      "required": [
+        "region_id",
+        "page",
+        "space",
+        "bbox"
+      ],
+      "title": "RegionRef",
+      "type": "object"
+    },
+    "RevisionId": {
+      "description": "Immutable source revision identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "RevisionId",
+      "type": "string"
+    },
+    "SourceId": {
+      "description": "Acquisition/source identity.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "SourceId",
+      "type": "string"
+    },
+    "SourcePrecision": {
+      "additionalProperties": false,
+      "properties": {
+        "display_increment": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Display Increment"
+        },
+        "evidence_refs": {
+          "items": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "exact",
+            "rounded",
+            "unknown"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "display_increment",
+        "evidence_refs"
+      ],
+      "title": "SourcePrecision",
+      "type": "object"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "byte_length": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Byte Length",
+          "type": "integer"
+        },
+        "document_id": {
+          "$ref": "#/$defs/DocumentId"
+        },
+        "revision_id": {
+          "$ref": "#/$defs/RevisionId"
+        },
+        "sha256": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source_id": {
+          "$ref": "#/$defs/SourceId"
+        },
+        "tenant_id": {
+          "$ref": "#/$defs/TenantId"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "document_id",
+        "source_id",
+        "revision_id",
+        "sha256",
+        "byte_length"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "StockPeriod": {
+      "additionalProperties": false,
+      "properties": {
+        "as_of": {
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "fiscal_year": {
+          "maximum": 9999,
+          "minimum": 1,
+          "title": "Fiscal Year",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "stock",
+          "default": "stock",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "as_of",
+        "fiscal_year"
+      ],
+      "title": "StockPeriod",
+      "type": "object"
+    },
+    "TenantId": {
+      "description": "Tenant identity supplied by the authenticated server boundary.",
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "TenantId",
+      "type": "string"
+    }
+  },
+  "$id": "urn:finagent:m1:TableCandidate:0.1.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "cells": {
+      "items": {
+        "$ref": "#/$defs/NativeCell"
+      },
+      "maxItems": 10000,
+      "minItems": 4,
+      "title": "Cells",
+      "type": "array"
+    },
+    "column_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 128,
+      "minItems": 2,
+      "title": "Column Ids",
+      "type": "array"
+    },
+    "region": {
+      "$ref": "#/$defs/RegionRef"
+    },
+    "row_ids": {
+      "items": {
+        "maxLength": 128,
+        "minLength": 1,
+        "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 2,
+      "title": "Row Ids",
+      "type": "array"
+    },
+    "state": {
+      "const": "UNRESOLVED",
+      "default": "UNRESOLVED",
+      "title": "State",
+      "type": "string"
+    },
+    "table_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]*$",
+      "title": "Table Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "table_id",
+    "region",
+    "row_ids",
+    "column_ids",
+    "cells"
+  ],
+  "title": "TableCandidate",
+  "type": "object",
+  "x-finagent-status": "IMPLEMENTED_UNREVIEWED"
+}

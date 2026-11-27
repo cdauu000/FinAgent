@@ -1,0 +1,38 @@
+{
+  "rows": [
+    [
+      "Code",
+      "Item",
+      "Value"
+    ],
+    [
+      "001",
+      "Cash",
+      "1.234"
+    ],
+    [
+      "001",
+      "Cash",
+      "(250)"
+    ],
+    [
+      "",
+      "Other",
+      "0"
+    ]
+  ],
+  "pixels": {
+    "outside_clip": [
+      0,
+      0,
+      255
+    ],
+    "inside_clip": [
+      0,
+      128,
+      127
+    ]
+  },
+  "coordinate_oracle": "expected_device() in tests/native_fixtures.py, ISO crop/rotation arithmetic",
+  "limits": "synthetic ASCII native text; no real financial truth or full semantic table oracle"
+}

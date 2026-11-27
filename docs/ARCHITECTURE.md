@@ -1,12 +1,10 @@
 # Kiến trúc hệ thống và hợp đồng backend
 
-**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
-
-**Căn cứ:** V3 §§4,17,23.5; S3 §§2,5,11. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
 
 ## A. Ranh giới greenfield và quyền sở hữu
 
-Đây là đặc tả ranh giới module, luồng dữ liệu, phụ thuộc, API và job; chi tiết OCR, canonical, tài chính, Agent, Gateway, bảo mật, đánh giá do tài liệu chuyên trách sở hữu. Không tạo module rỗng để đạt hình thức. API `/v1` là hợp đồng mục tiêu của sản phẩm mới, không kế thừa trạng thái API cũ. Python package duy nhất nằm dưới `src/finagent/`; cấu hình khai báo dưới `config/`, benchmark harness dưới `eval/`, model manifests dưới `models/` (không commit weights). Chỉ tạo thư mục ở milestone có việc thực tế.
+Đây là đặc tả ranh giới module, luồng dữ liệu, phụ thuộc, API và job; chi tiết OCR, canonical, tài chính, Agent, Gateway, bảo mật, đánh giá do tài liệu chuyên trách sở hữu. Không tạo module rỗng để đạt hình thức. API `/v1` là hợp đồng mục tiêu của sản phẩm mới, chưa triển khai. Python package duy nhất nằm dưới `src/finagent/`; cấu hình khai báo dưới `config/`, benchmark harness dưới `eval/`, model manifests dưới `models/` (không commit weights). Chỉ tạo thư mục ở milestone có việc thực tế.
 
 ```mermaid
 flowchart TD
@@ -133,11 +131,11 @@ Ban đầu modular monolith + worker processes có IPC typed, không microservic
 
 ---
 
-## B. Hợp đồng module (catalog kế thừa, áp dụng với ranh giới mới)
+## B. Hợp đồng module (catalog đề xuất)
 
-## 5. Hợp đồng từng module (§4.3, §12, §14)
+## 5. Hợp đồng từng module (DATA_MODEL, FINANCIAL_KERNEL_DESIGN, AGENT_CORE_DESIGN)
 
-Các signatures là thiết kế logic, wire schema tạo ở M0 và review trước freeze; `ctx` luôn bắt buộc, batch methods trả per-item outcome thay vì nuốt lỗi. Mỗi dòng cần suite `tests/contract/<module>` kiểm schema, invariant, timeout/error và tenant/tier propagation thích hợp.
+Các signatures là thiết kế logic; M0.03 chỉ wire subset M1/M2 ở DEVELOPMENT_PLAN P.4.2, future consumers giữ DRAFT theo milestone; `ctx` luôn bắt buộc, batch methods trả per-item outcome thay vì nuốt lỗi. Mỗi dòng cần suite `tests/contract/<module>` kiểm schema, invariant, timeout/error và tenant/tier propagation thích hợp.
 
 | Module / Protocol | Interface chính → output schema | Điều kiện và phụ thuộc |
 | --- | --- | --- |
@@ -155,7 +153,7 @@ Các signatures là thiết kế logic, wire schema tạo ở M0 và review trư
 | `validation / Validator` | `validate(DraftStatementBundle,RuleSet,ctx) -> ValidatedBundle` | Mọi rule có kết quả, trust/completeness/issues/per-fact eligibility |
 | `validation / CandidateRepair` | `propose(ValidatedBundle,ctx) -> RepairProposal[]` | Chỉ candidates quan sát được, nghiệm duy nhất, bounded search; coordinator mới revalidate |
 | `review / ReviewService` | `list_cases(filter,ctx)`, `get_case(id,ctx)`, `resolve(ReviewDecision,ctx) -> ReviewResolution` | Review/admin permission; optimistic revision, audit, source conflict giữ nguyên, revalidate publish revision |
-| `store / CanonicalRepository, BlobStore` | Các ports ở mục4.3 | Immutable, atomic publish, no REJECTED analysis, no tenant leakage |
+| `store / CanonicalRepository, BlobStore` | Canonical publish/read_snapshot và BlobStore theo DATA_MODEL §10.3/D.3 | Immutable, atomic publish, no REJECTED analysis, no tenant leakage |
 | `retrieval / Indexer` | `index(ValidatedContentRef,ctx) -> IndexReceipt` | Chunk theo heading/note, loại cover/toc/signature khỏi numeric index, local embedding; rejected data không làm nguồn số |
 | `retrieval / HybridRetriever` | `search(EvidenceQuery,ctx) -> EvidenceSet` | Entity/scope/period/tenant/tier filter trước rank; local BM25+vector, reciprocal-rank fusion và local rerank; sources with locations |
 | `evidence_gate / EvidenceGate` | `evaluate(EvidenceRequirements,EvidenceSet,AnswerSet,ctx) -> GateVerdict` | Hard predicates + missing/next tools allowed; không LLM decision |
@@ -165,24 +163,24 @@ Các signatures là thiết kế logic, wire schema tạo ở M0 và review trư
 | `analytics.industry / IndustryContextService` | `list(ContextQuery,SourceConnector[],ctx) -> IndustryContext` | Sources/title/date/trust/citations, no model summary, no financial facts overwrite |
 | `analytics.assessment / AssessmentEngine` | `assess(AnalysisBundle,SectorPack,ScorePolicy,ctx) -> AssessmentResult` | Strict mode, coverage, approved score policy, contributions/caps/confidence separate; policy draft →POLICY_UNAPPROVED |
 | `agent / AgentRunner` | `run(AgentRequest,ctx) -> AgentResult`; `events(run_id,cursor,ctx) -> Event[]` | Một strategy single qua RoleRegistry/ToolRegistry; collect typed evidence, bounded calls, Gate mandatory |
-| `agent / Composer` | `compose(ValueBlindComposeView,ctx) -> AnswerDraft` | Chỉ claim descriptors ở §10.1; caller giữ ApprovedAnswerSet cục bộ. Template cũng trả cùng typed draft, không prose chứa số/tên |
+| `agent / Composer` | `compose(ValueBlindComposeView,ctx) -> AnswerDraft` | Closed Draft Grammar theo AGENT_CORE_DESIGN A.4; egress view theo LLM_GATEWAY_DESIGN G.5; caller giữ ApprovedAnswerSet cục bộ. Template cũng trả cùng typed draft, không free prose |
 | `evidence_gate / OutputVerifier` | `verify(RenderedAnswer,AnswerSet,EvidenceSet,ctx) -> VerifiedOutput\|VerificationFailure` | Sau OutputValidator và renderer; kiểm binding giá trị/khái niệm/kỳ/scope/cờ/ACL, mọi sink cần receipt |
-| `llm_gateway / OutputValidator` | `validate(AnswerDraft,ReferenceManifest,ctx) -> ValidatedDraft\|DraftRejected` | Manifest không có giá trị; schema, prose, refs và required claims/warnings/status phải đạt trước renderer; dùng chung cho template |
+| `llm_gateway / OutputValidator` | `validate(AnswerDraft,ReferenceManifest,ctx) -> ValidatedDraft\|DraftRejected` | Manifest không có giá trị; Closed Draft Grammar (AGENT_CORE A.4), refs và required claims/warnings/status phải đạt trước renderer; dùng chung cho template |
 | `agent / LocalRenderer` | `render(ValidatedDraft,ApprovedAnswerSet,LocalIdentityMap,ctx) -> RenderedAnswer` | Chèn nguyên văn formatter values và warning dictionary, gắn claim với nhãn/kỳ/scope; không gọi model |
 | `local / LocalModelPort` | `infer(LocalModelRequest,ctx) -> LocalModelResult` | Task/capability typed cho OCR/VLM/embedding/rerank; local process/artifact, không proxy ra ngoài |
 | `export / Exporter` | `export(VerifiedRunRef,ExportRequest,ctx) -> ExportArtifact` | JSON/Markdown, Excel kiểm toán được; official strict re-evaluate rồi reverify; công thức/provenance/warnings, chống spreadsheet injection |
 | `policy / PolicyResolver` | `resolve(AuthContext,RequestOverrides) -> PolicySnapshot` | Cấp con trong bounds cha; paid/private egress/flags default deny; invalid config fail startup |
 | `security / AccessPolicy, EgressGuard` | `authorize(resource,permission,ctx)`; `approve(EgressPayload,ctx) -> EgressPermit\|Denied` | ACL trước read/write; one-use permit binds payload hash, tier/task/provider; không downgrade |
-| `jobs / JobStore, JobQueue` | `enqueue`, `claim`, `checkpoint`, `complete`, `retry`, `status`, `events` → `JobReceipt/JobStatus` | Memory/Redis parity, leases, retry budget, per-stage dedup; state machine ở mục11 |
+| `jobs / JobStore, JobQueue` | `enqueue`, `claim`, `checkpoint`, `complete`, `retry`, `status`, `events` → `JobReceipt/JobStatus` | Memory/Redis parity, leases, retry budget, per-stage dedup; state machine ở §11.2/§11.6 |
 | `observability / TraceSink` | `record(ExecutionEvent,ctx) -> EventRef`; `metrics(MetricBatch)` | Structured traces, correlation,parent span, masked metadata; private local storage, no raw CoT |
-| `llm_gateway / LlmGateway` | `parse_intent`, `compose_answer` → `GatewayOutcome` ở §10 | Chỉ hai task nhà cung cấp ngoài; mock+4 adapters; local fallback ports được inject và không mang dữ liệu nghiệp vụ vào Gateway |
+| `llm_gateway / LlmGateway` | `parse_intent`, `compose_answer` → `GatewayOutcome` ở LLM_GATEWAY_DESIGN G.1 | Chỉ hai task nhà cung cấp ngoài; mock+4 adapters; local fallback ports được inject và không mang dữ liệu nghiệp vụ vào Gateway |
 | `corpus / CorpusRepository, EvaluationRunner` | `register(DatasetEntry,ctx)`, `freeze(SplitManifest,ctx)`, `evaluate(EvalSpec) -> EvalReport` | License/source/tier/gold approval/entity split/hash/version; no private training or benchmark leakage |
 
 ---
 
 ## 17. API, jobs, CLI và UI
 
-Giữ `/v1` contract mục 11 S3 (phụ lục 23.5). API chỉ gọi services qua auth/policy, không dùng đường tắt cho review/crop/export. `POST /documents` trả receipt 202; job state QUEUED/RUNNING/S0–S10/COMPLETED/PARTIAL/WAITING_REVIEW/FAILED; retry/checkpoint/idempotency. WAITING_REVIEW không tính completed verified. `POST /agent/run` trả run_id, GET result chỉ sau verified; SSE progress events + result_ref, authorization mỗi replay, no raw answer/tool result/token stream. New OCR status fields thêm optional DTO qua compat review; nếu cần endpoint reprocess/recovery thì auth, budget, idempotency và schema version riêng, chưa mở tự do cho model.
+Giữ `/v1` contract ở §23.5; job lifecycle ở §11.2/§11.6. API chỉ gọi services qua auth/policy, không dùng đường tắt cho review/crop/export. `POST /documents` trả receipt 202; job state QUEUED/RUNNING/S0–S10/COMPLETED/PARTIAL/WAITING_REVIEW/FAILED; retry/checkpoint/idempotency. WAITING_REVIEW không tính completed verified. `POST /agent/run` trả run_id, GET result chỉ sau verified; SSE progress events + result_ref, authorization mỗi replay, no raw answer/tool result/token stream. New OCR status fields thêm optional DTO qua compat review; nếu cần endpoint reprocess/recovery thì auth, budget, idempotency và schema version riêng, chưa mở tự do cho model.
 
 CLI backend-first: ingest, job status/watch, review export/import (crop/manifest/hash), analyze ratios/piotroski/trend/assessment, agent run, export, evaluate, config validate. CLI permissions tương đương API; no arbitrary path/expression. CLI dev harness có thể đọc fixture nhưng phải phân biệt dev artifacts với admitted facts. Export JSON/MD/XLSX có formula lineage, warnings, effective mode/tier; spreadsheet injection defense cho text và codes/số lớn không mất precision. HTTP errors 401/403/404/409/422/429/503, typed business ABSTAIN không biến thành 500.
 
@@ -190,7 +188,7 @@ UI sau backend hoặc minimal review workbench khi workflow cần: Upload + docu
 
 ---
 
-### 23.5 Hợp đồng HTTP /v1 (S3 §11.1)
+### 23.5 Hợp đồng HTTP /v1
 
 | Endpoint | Request/response chính và quyền |
 | --- | --- |
@@ -223,7 +221,7 @@ Mọi mutating request có idempotency key bind tenant+route+body hash; reuse kh
 
 Job state: `QUEUED→RUNNING(stage S0..S10)→COMPLETED|PARTIAL|WAITING_REVIEW|FAILED`; retry về checkpoint được phép không nhân đôi document/statement/review. `WAITING_REVIEW` không được tính completed VERIFIED. OCR stage lease/heartbeat/retry bounded, cancellation có checkpoint/audit, không bỏ nửa transaction vào canonical.
 
-`EventEnvelope`: event_id,seq,schema_version,type,time_utc,tenant/resource/run/job IDs,trace parent,mode,tier,policy version,typed payload. Events: job.queued/stage_started/stage_completed/review_required/completed/failed; agent.started/tool_completed/gate_decided/answer_verified/completed/failed. SSE hỗ trợ `Last-Event-ID`, heartbeat không mang private data; authorization mỗi lần connect/replay. SSE chỉ stage/status/tool metadata an toàn và result_ref; không answer text, tokens, partial answers, raw snippets, tool results hoặc draft. Client lấy kết quả hoàn chỉnh đã verified qua GET (A60). Webhook có at-least-once delivery, dedup event_id, SSRF/target allowlist, retries finite, signing secret local, no automatic subscription.
+`EventEnvelope`: event_id,seq,schema_version,type,time_utc,tenant/resource/run/job IDs,trace parent,mode,tier,policy version,typed payload. Events: job.queued/stage_started/stage_completed/review_required/completed/failed; agent.started/tool_completed/gate_decided/answer_verified/completed/failed. SSE hỗ trợ `Last-Event-ID`, heartbeat không mang private data; authorization mỗi lần connect/replay. SSE chỉ stage/status/tool metadata an toàn và result_ref; không answer text, tokens, partial answers, raw snippets, tool results hoặc draft. Client lấy kết quả hoàn chỉnh đã verified qua GET. Webhook có at-least-once delivery, dedup event_id, SSRF/target allowlist, retries finite, signing secret local, no automatic subscription.
 
 ### 11.3 CLI và vận hành không UI
 
@@ -249,4 +247,41 @@ Trace spans nối request/job/stage/tool/Gate/provider/Verifier/export; duration
 
 ### C.1 Contract test bắt buộc
 
-API/CLI cùng service; OpenAPI sinh từ DTO thực và snapshot; 401/403/404 không lộ tenant; 409 khi idempotency body mismatch/revision stale; SSE replay tenant scope, không nội dung nhạy cảm; malformed 422; job crash và outbox replay không duplicate; tất cả output tài chính (kể cả direct analytics endpoints) phải có proof receipt hoặc structured verified response; readiness không báo ready nếu thiếu capability bắt buộc. Xem DEVELOPMENT_PLAN M0/M7 và EVALUATION_DESIGN.
+API/CLI cùng service; OpenAPI sinh từ DTO thực và snapshot; 401/403/404 không lộ tenant; 409 khi idempotency body mismatch/revision stale; SSE replay tenant scope, không nội dung nhạy cảm; malformed 422; job crash và outbox replay không duplicate; tất cả output tài chính (kể cả direct analytics endpoints) phải có server-issued receipt cho cả structured financial response (AGENT_CORE A.4); readiness không báo ready nếu thiếu capability bắt buộc. Xem DEVELOPMENT_PLAN M0/M7 và EVALUATION_DESIGN.
+
+### 11.6 Fenced attempts, cancellation và publication
+
+Nguồn chính của job/attempt transition contract, không wire enum đã freeze. Tách job lifecycle khỏi S0–S10 stage; mỗi attempt có job/stage ID, attempt ID, monotonic epoch, lease owner/expiry, expected source/canonical revision, idempotency fingerprint và parent budget. Chỉ coordinator có quyền claim/renew/cancel/commit. Resource allocations theo OCR O.5.
+
+| Transition | Điều kiện/hiệu ứng |
+|---|---|
+| QUEUED → RUNNING | Atomic claim tăng epoch, cấp scoped lease; current authorization còn hợp lệ |
+| RUNNING → retry checkpoint | Attempt cũ hết lease/crash: fence epoch trước khi replacement chạy; debit cùng parent budget, không reset qua restart |
+| RUNNING → WAITING_REVIEW | Persist checkpoint/issues, không báo verified-complete. Resume chỉ sau authorized review tạo revision, revalidate và cấp epoch mới còn budget; hết budget thì kết thúc PARTIAL/FAILED phù hợp |
+| RUNNING → COMPLETED/PARTIAL/FAILED | Transaction kiểm active lease + epoch + noncancelled state + expected revision + current authorization; commit publication theo DATA_MODEL D.3 |
+| Nonterminal → CANCELLED (đề xuất) | Cancel linearizes bằng atomic fence epoch và state, ngừng cấp work, signal/kill bounded; không nhận output cũ |
+| Terminal → new work | Không reopen/mutate terminal result. Recovery/review sau terminal tạo linked job/run mới và authorization/budget mới |
+
+Nếu cancel thắng trước publication commit, final transaction phải fail fence; nếu commit thắng trước cancel, trả committed terminal state + receipt refs, không rollback canonical history. Lease epoch check là điều kiện **cùng transaction** với expected_revision, không check rồi thả lock trước commit. Source/tier/revoke/tombstone hiện hành cũng check ở commit; worker không tự publish. Late output có epoch cũ, wrong source hash, expired lease hoặc closed Agent run → discard/audit, không cache/admit như kết quả mới; immutable raw diagnostic chỉ giữ theo authorized retention riêng.
+
+At-least-once delivery dùng idempotency key + body fingerprint; same key khác body → conflict. DB transaction ghi facts/provenance/issues/revision/outbox; worker chết trước commit không publish, chết sau commit trước ack thì replay trả committed result, không duplicate side effects. Outbox/index consumer idempotent + tombstone/epoch checks; không hứa exactly-once queue. Local M1/M2 có state/epoch authority tối thiểu; M3 **phải** atomic publish/outbox trước M7 durable queue hardening. M5 local OutputValidator/renderer/Verifier không chờ Gateway provider M7.
+
+Acceptance: two concurrent owners/expired lease, stale attempt same revision, cancel-before/after commit, kill-before/after commit+ack, review resume budget, terminal Agent + late OCR, idempotent outbox + delete race. M1/M2 fault isolation, M3 publication tests, M5/M7 integration; tất cả NOT_RUN tại design baseline.
+
+### A.3 Canonical contract ownership và dependency constraint
+
+ARCHITECTURE §5 chỉ là port catalog, không sao chép wire definitions. DATA_MODEL sở hữu primitive/ContextBinding/SupportSet/manifest; FINANCIAL F.6 sở hữu admission/rule propagation; OCR O.4–O.5 sở hữu render/model/resource policies; AGENT A.4–A.5 sở hữu claims/draft/receipt/run budget; SECURITY S.4–S.6 sở hữu current authorization/isolation/rights; Gateway G.5 sở hữu external quota/permit semantics. Concrete adapters chỉ được inject từ composition root; domain ports không import implementation hoặc ngược từ shared contracts tới module registries. Vòng recovery runtime được coordinator giới hạn, không yêu cầu import vòng. Actual import graph chưa tồn tại/chưa được kiểm; M0.03 chỉ test source thật trong scope triển khai.
+
+### A.4 Office formula/cache policy (deferred M7)
+
+Excel literal cells là source observations theo normal admission; formula cell giữ exact source hash/sheet/cell/formula + cached value/presence, calculation mode/metadata nếu có và external-link refs. Cached value có thể missing/stale; workbook calc flags/calcChain hay two parsers đọc cùng cache **không chứng minh freshness/independent calculation**. Mặc định cached formula value chỉ viewer/review, không admit/Kernel. Missing/stale/unknown freshness → UNVERIFIED/UNAVAILABLE, không đoán0 hoặc đọc formula text thành value.
+
+Không execute workbook/macros/external formulas/links để lấy số. Chỉ mở formula admission path sau M7 approved OfficePolicy và độc lập current-value evidence qua admission/review policy, giữ source cache khác local deterministic calculation; unsupported formulas tiếp tục blocked. Controlled XLSX export ghi verified values và formula lineage từ kernel, không dựa vào client recalc hay stale cached formula để chứng minh output; exact artifact verify theo AGENT A.4. Office gate không chặn PDF/DTO/M0–M5.
+
+### A.5 Actual M1 local dependency graph và composition
+
+M0/M1 import DAG đã được AST tests kiểm trên source hiện tại. Shared contracts + registry/normalizer không import I/O adapters/PDF/OCR/LLM SDKs. [NativeService](../src/finagent/native_service.py) compose BlobStore/JobStore và NativeWorker; private worker entry gọi native PDF adapter. PDFium/Pillow load lazy khi explicit processing, không startup/download. Single coordinator/root và one active worker slot/profile; không distributed scheduler/production authentication/resource manager.
+
+Flow thực: configured relative local source → authorized catalog-bound ingestion → exact immutable tenant blob → expected-revision job/attempt → suspended bounded Windows worker → typed result + PNG hash validation → current-authorized attempt-fenced manifest publish → authorized result/raster reader. Cancel fence trước terminate; late result không commit. Scan/hybrid/unsupported regions trả typed OCR requirements theo DATA_MODEL D.10/OCR O.6; không admission hoặc OCR runtime.
+
+Canonical security limits và missing controls theo SECURITY S.9–S.10; thực hiện M1 không làm mất gate cho source thật, M2 models hoặc financial admission. Không thêm import vòng để mô phỏng recovery runtime.

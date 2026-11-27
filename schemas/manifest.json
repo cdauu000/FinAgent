@@ -1,0 +1,1008 @@
+{
+  "manifest_version": "0.1.0",
+  "scope": "M0 foundation + consumed M1 subset; Windows CPython 3.12; controlled synthetic only",
+  "approval_status": "IMPLEMENTED_UNREVIEWED",
+  "records": [
+    {
+      "contract_id": "SafeError",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D",
+      "path": "schemas/draft/SafeError.schema.json",
+      "sha256": "efd2c1d849e5c4781c2c4eeb3d8a668a5fd2ecd3abd521dcd74bf4db871466b6",
+      "implementation": {
+        "module": "finagent.contracts.base",
+        "symbol": "SafeError"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "SourceRef",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D",
+      "path": "schemas/draft/SourceRef.schema.json",
+      "sha256": "5cf6d43e3ebaf275cd3695e7b122c73cae71fe6e1ffac2699bcb2884897087fe",
+      "implementation": {
+        "module": "finagent.contracts.identity",
+        "symbol": "SourceRef"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "PageRef",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D",
+      "path": "schemas/draft/PageRef.schema.json",
+      "sha256": "296ac670d4b58235a4d2370507e24763b90064346975fecdacc9267ec62fdab2",
+      "implementation": {
+        "module": "finagent.contracts.identity",
+        "symbol": "PageRef"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ExecutionContext",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/ExecutionContext.schema.json",
+      "sha256": "d9686adb16ebb0bfab4460644cece49cf60b1669b6749430762876192a6e10a8",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "ExecutionContext"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "Deadline",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/Deadline.schema.json",
+      "sha256": "9bce25376e644a91d20ac8c7d97695bcb35994e77b0f42479b5c8688ac84ddf3",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "Deadline"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ResourceBudget",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/ResourceBudget.schema.json",
+      "sha256": "5d121e3978a54ac2e8a88cab60ca179e231f9114e53287b1723d3268a0a3eb38",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "ResourceBudget"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "AttemptRef",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/AttemptRef.schema.json",
+      "sha256": "662e52553f2b17ed098a1e4f59066bd22cf29a1a665c677b6119323d06b2fbb4",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "AttemptRef"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "LeaseRef",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/LeaseRef.schema.json",
+      "sha256": "3723cb5ac6ae323f9ab762340f321197dd80c6e80f450b0a42fed0f5f6cece02",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "LeaseRef"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "AuthorizationDecision",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.4; ARCHITECTURE.md 11.6",
+      "path": "schemas/draft/AuthorizationDecision.schema.json",
+      "sha256": "d194407b3fb393184049e28c027e8cf111bb84ddc7fa2584529aa54cf76bff7b",
+      "implementation": {
+        "module": "finagent.contracts.execution",
+        "symbol": "AuthorizationDecision"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_identity_execution.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "NumericProfile",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.6/D.8",
+      "path": "schemas/draft/NumericProfile.schema.json",
+      "sha256": "7c909f814eb564f7e767e158a249d5eb9bec9fe272f7cf1ea026de28d95a8ea4",
+      "implementation": {
+        "module": "finagent.contracts.numeric",
+        "symbol": "NumericProfile"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "IntegerValue",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.6/D.8",
+      "path": "schemas/draft/IntegerValue.schema.json",
+      "sha256": "331b1f96a290b63a77077bfaa8478c8eb960f834f5aac4bb3d0e20453670ab5b",
+      "implementation": {
+        "module": "finagent.contracts.numeric",
+        "symbol": "IntegerValue"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "DecimalValue",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.6/D.8",
+      "path": "schemas/draft/DecimalValue.schema.json",
+      "sha256": "3cec6511a2d9ede016399aad154004da33b64aaf93488651b6624ae591872bea",
+      "implementation": {
+        "module": "finagent.contracts.numeric",
+        "symbol": "DecimalValue"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "SourceNumber",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.6/D.8",
+      "path": "schemas/draft/SourceNumber.schema.json",
+      "sha256": "33bdf90bc5b30ecac0ae46baa9f604ec5ece93835d4a0e2f48b050d22da93d6b",
+      "implementation": {
+        "module": "finagent.contracts.numeric",
+        "symbol": "SourceNumber"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "DivisionResult",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.6/D.8",
+      "path": "schemas/draft/DivisionResult.schema.json",
+      "sha256": "8156ae73b3d85d23a17c278113f65eaedc110d1b0ba69b6e206375305a4b3ca1",
+      "implementation": {
+        "module": "finagent.contracts.numeric",
+        "symbol": "DivisionResult"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "Box",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/Box.schema.json",
+      "sha256": "bb16b86a0974c085708628eb63dd573e059652382f7a633708764d821ce4a97b",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "Box"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "Affine",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/Affine.schema.json",
+      "sha256": "d91044478358c93e791221be74a4df2f2c7241c2b7caf3b660d7f576385386a4",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "Affine"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "CoordinateSpace",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/CoordinateSpace.schema.json",
+      "sha256": "f58a4fd299a3d9111eb426fdd2acb163c0f855879be01a11ba916672024d544f",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "CoordinateSpace"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "RegionRef",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/RegionRef.schema.json",
+      "sha256": "a76ffc4bcaab6d8bf5a57b842cb79c6f374e3163fe21a627f9f180b8fbf7278d",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "RegionRef"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "PageGeometry",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/PageGeometry.schema.json",
+      "sha256": "f43b6dd5b696bb3faf6a172f69581d2f5e8f4842ecedf231223b010cd9162b60",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "PageGeometry"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "RasterProvenance",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.2; OCR_ARCHITECTURE.md O.4",
+      "path": "schemas/draft/RasterProvenance.schema.json",
+      "sha256": "07956f9dea65affcf5bf1750645b71303aed2ad19cfcdbec07aa3a28eb1410bc",
+      "implementation": {
+        "module": "finagent.contracts.geometry",
+        "symbol": "RasterProvenance"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_geometry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "StockPeriod",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.5/D.8",
+      "path": "schemas/draft/StockPeriod.schema.json",
+      "sha256": "727b49c256562cc6285cba805919c06470a12169298552e8b2f0891e7eb0bbed",
+      "implementation": {
+        "module": "finagent.contracts.context",
+        "symbol": "StockPeriod"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_context.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "FlowPeriod",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.5/D.8",
+      "path": "schemas/draft/FlowPeriod.schema.json",
+      "sha256": "452d710b37d9bd710ce324bdfcd12a39d82fa6d2c30b3de117618ff5190322a5",
+      "implementation": {
+        "module": "finagent.contracts.context",
+        "symbol": "FlowPeriod"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_context.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "SourcePrecision",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.5/D.8",
+      "path": "schemas/draft/SourcePrecision.schema.json",
+      "sha256": "1955095bf4ff4e41de53e0e2c869e9f55020821acde0a6a96e3adfbbee08558e",
+      "implementation": {
+        "module": "finagent.contracts.context",
+        "symbol": "SourcePrecision"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_context.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ContextBinding",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.5/D.8",
+      "path": "schemas/draft/ContextBinding.schema.json",
+      "sha256": "846832c917f17d1f1e8b86c6329d344c71d5c548799e3d6a1a024816a5c346c8",
+      "implementation": {
+        "module": "finagent.contracts.context",
+        "symbol": "ContextBinding"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_context.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ArtifactSpec",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/ArtifactSpec.schema.json",
+      "sha256": "02363059c84d586a1535d03ca4df3f64d5a764a6c5365977a858640a4bbd98a2",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "ArtifactSpec"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "BackendSpec",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/BackendSpec.schema.json",
+      "sha256": "eea7872829a70c2f8c32a9ca246c49bb4ff28c8c8b1da7ee3d4b4dfdc15df283",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "BackendSpec"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "EngineSpec",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/EngineSpec.schema.json",
+      "sha256": "3da7fa8ba349cad6dd09540e0d4b17102b162af0a9e3a2a00de0de314928384a",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "EngineSpec"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ReadingAncestry",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/ReadingAncestry.schema.json",
+      "sha256": "9c30dc4be39ff3045b129a0161dfd535b375a4ebcb2e3afad831f68186d7e1bb",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "ReadingAncestry"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "OcrTask",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/OcrTask.schema.json",
+      "sha256": "4fc3308db624da43f23aa4cfe95c79bba23d45b21bcfaefa87f2cb7c1e0ecd17",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "OcrTask"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "OcrObservation",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/OcrObservation.schema.json",
+      "sha256": "bc84e8d1062b10a6d73a6607e5c55767dba3dfe513d1a4127ff8e186508f5f5f",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "OcrObservation"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "OcrBatchResult",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/OcrBatchResult.schema.json",
+      "sha256": "cfb5235f617f0a59568110d7c634aeb0cf13f729740d27fd468eeff2f24db9ac",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "OcrBatchResult"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "OcrCandidate",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/OcrCandidate.schema.json",
+      "sha256": "e24995136c2ce9b3bd05497a0f1418d64daa07f25a9ece981110a1ba76ed1c2a",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "OcrCandidate"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "EvidenceSupportSet",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md O.5; DATA_MODEL.md D.5",
+      "path": "schemas/draft/EvidenceSupportSet.schema.json",
+      "sha256": "fa5a898eb48bdd039f7b0055b37d9574a5a04dad2b7efe33a056a1b2faac0b89",
+      "implementation": {
+        "module": "finagent.contracts.ocr",
+        "symbol": "EvidenceSupportSet"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "RegistryDocument",
+      "version": "0.1.0",
+      "owner": "docs/OCR_ARCHITECTURE.md 6.3/O.5",
+      "path": "schemas/draft/RegistryDocument.schema.json",
+      "sha256": "7db63a563943d388a8e3291cd86be9875033375fc559906ff4325f9589eff56c",
+      "implementation": {
+        "module": "finagent.registry",
+        "symbol": "RegistryDocument"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_ocr_registry.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "LocaleProfile",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/LocaleProfile.schema.json",
+      "sha256": "333a6c7fd262ee1faf16bffe19f8f46ba9acddb0fa363f19d5b806297b6695c5",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "LocaleProfile"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "NormalizedToken",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/NormalizedToken.schema.json",
+      "sha256": "a2e30d4ccb98120fcdfb0cb169d32cac368cf2b7e75ebb75501b02f7dd11ccf2",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "NormalizedToken"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_numeric.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "IngestResult",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/IngestResult.schema.json",
+      "sha256": "9ef0893eb9dc2b1f680c816bbc38e526e4e056c08de4ae904c700878332d8b73",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "IngestResult"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_store.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "JobRecord",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/JobRecord.schema.json",
+      "sha256": "c96f7943cc2cb422bb1d238a31214eebe5b62df079ccaa371e08dac221c74b16",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "JobRecord"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_store.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "NativeLimits",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/NativeLimits.schema.json",
+      "sha256": "a6906bad1e487000521b6b58b3d4faf28005f887443d2e9aec88a678b0fb3b0d",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "NativeLimits"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "Glyph",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/Glyph.schema.json",
+      "sha256": "84e18f10656f14749d0afb4a877367ed050c51385cfca92542ed4d1fff5c7914",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "Glyph"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "TextSpan",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/TextSpan.schema.json",
+      "sha256": "348dd138b2b9df7c818c26a893bc8b10bdc06696b6d3a61dc448f00c420dca38",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "TextSpan"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "ImageOccurrence",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/ImageOccurrence.schema.json",
+      "sha256": "c6818d8963ddf09536d536f575440fd964d1a2096412f8afc7ba8a9bf5faa9d1",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "ImageOccurrence"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "RouteDecision",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/RouteDecision.schema.json",
+      "sha256": "01de7cfcb0d1c3cdd0cbc780bd39c77176d244b0202f9b334a6867a2c9c113d7",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "RouteDecision"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "NativeCell",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/NativeCell.schema.json",
+      "sha256": "3bd20b06e7dcabbc5e892b1d9d21291ed75ec38583b34131828d09f6b28c1c35",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "NativeCell"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "TableCandidate",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/TableCandidate.schema.json",
+      "sha256": "2658db54f54ed04bdda801bcacbaa1d642f883ae3d3b90f04960401265596c82",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "TableCandidate"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "MetadataCandidate",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/MetadataCandidate.schema.json",
+      "sha256": "0bba31ec5ea77a802c75cc371f78cb32ff2e4b7939639524684beeacfbcd90f5",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "MetadataCandidate"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "PageInspection",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/PageInspection.schema.json",
+      "sha256": "aa1b6d4217fc84b5bff9e3fc837c33613753458136749ef20698c3f9671f406f",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "PageInspection"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "OcrRequirement",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/OcrRequirement.schema.json",
+      "sha256": "4ea73636d9d477e77a2ac427e206cfc71583c12ce2b09b58d68a4fe8410627dd",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "OcrRequirement"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "NativeResult",
+      "version": "0.1.0",
+      "owner": "docs/DATA_MODEL.md D.10; OCR_ARCHITECTURE.md O.6",
+      "path": "schemas/draft/NativeResult.schema.json",
+      "sha256": "3fea4771ad86ce74caa8d96d2895afc33819a4a7440a1d3f5ab3098901b56abc",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "NativeResult"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_pdf.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "WorkerRequest",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/WorkerRequest.schema.json",
+      "sha256": "8d69755b4a9cf22b5fd864cee4858aa1420405ac411defec57dee783bf32cb9a",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "WorkerRequest"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_worker.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    },
+    {
+      "contract_id": "WorkerResponse",
+      "version": "0.1.0",
+      "owner": "docs/SECURITY_POLICY.md S.9",
+      "path": "schemas/draft/WorkerResponse.schema.json",
+      "sha256": "bf1b1d79f463e03582a5b165f8c14e8c9d095f4ba0b4a3ff141d78873b3935a1",
+      "implementation": {
+        "module": "finagent.contracts.native",
+        "symbol": "WorkerResponse"
+      },
+      "compatibility_status": "INITIAL_DRAFT_NO_FROZEN_PREDECESSOR",
+      "approval_status": "IMPLEMENTED_UNREVIEWED",
+      "owner_approval_ref": null,
+      "test_evidence": {
+        "test_source": "tests/test_native_worker.py",
+        "execution": "artifacts/native/QUALITY_GATE.json",
+        "scope": "M0 regression + M1 synthetic/native; not full OS isolation, admission or OCR proof"
+      }
+    }
+  ],
+  "deferred_contracts": [
+    {
+      "contract": "FinancialAdmission/RuleGraph",
+      "status": "DRAFT",
+      "milestone": "M3"
+    },
+    {
+      "contract": "MultiPeriodSnapshotManifest",
+      "status": "DRAFT",
+      "milestone": "M3/M4"
+    },
+    {
+      "contract": "FinancialDefinitions/Piotroski/Trend",
+      "status": "DRAFT",
+      "milestone": "M4"
+    },
+    {
+      "contract": "SemanticClaims/ClosedDraft/Receipt",
+      "status": "DRAFT",
+      "milestone": "M5"
+    },
+    {
+      "contract": "Gateway/Quota/Office/FullAPI",
+      "status": "DRAFT",
+      "milestone": "M7"
+    },
+    {
+      "contract": "Assessment/Benchmark",
+      "status": "DRAFT",
+      "milestone": "M8"
+    }
+  ]
+}
