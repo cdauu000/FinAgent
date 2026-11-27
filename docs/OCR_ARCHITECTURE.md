@@ -1,0 +1,296 @@
+# Adaptive Multi-tier OCR — kiến trúc, điều phối và kiểm chứng
+
+**Phiên bản:** Master Design Package 3.0 / draft 1 · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả greenfield đề xuất, chưa triển khai.
+
+**Căn cứ:** V3 §§5–9; S1 §5; S4 A06–A10, A64–A67. ID S1–S5 và V3 xem `SOURCE_REGISTER.md` (trong docs).
+
+## 5. OCR chồng OCR: thiết kế nhiều tầng thích ứng
+
+### 5.1 Tầng theo năng lực, không theo số lần chạy
+
+| Tầng | Mục tiêu | Engine ứng viên | Điều kiện sử dụng |
+|---|---|---|---|
+| T0 Native | Đọc glyph/text/geometry trực tiếp, không inference | pdfplumber/pdfminer + PDFium renderer | Native text có chất lượng và geometry; PDF lai chỉ đọc vùng phù hợp |
+| T1 Lightweight primary | Text detection/recognition, đọc ô scan | PaddleOCR mobile, Latin recognition; RapidOCR backend thay thế | Scan/lai hoặc native không đáng tin |
+| T2 Structural intelligence | Xác định lưới, header, column role, nối bảng | Geometry rules + PP-StructureV3 hoặc Docling | Bảng không kẻ, header nhiều tầng, lệch cột, mất dòng |
+| T3 Independent verification | Đọc cùng vùng bằng engine khác lineage | Tesseract vie/eng, VietOCR khi cần | Mọi ô OCR trước khi đạt A/B cần đường đọc độc lập; batch theo vùng |
+| T4 Escalation | Đọc lại crop, DPI/ảnh thay thế, engine mạnh hơn | PaddleOCR server, alternative table parser; local PaddleOCR-VL tùy chọn | Xung đột, chữ nhỏ, nhiễu, cấu trúc khó; chỉ theo budget |
+| T5 Financial evidence and review | Định dạng, mapping, rules, candidate selection, human review | FinAgent custom | Mọi fact, native lẫn OCR |
+
+Độc lập là thuộc tính **lineage của mô hình + đường đọc**, không phải tên package. RapidOCR sử dụng lại trọng số Paddle thì thuộc cùng nhóm, không tính thành hai phiếu. PP-Structure/Docling có thể gọi lại cùng recognizer. Preprocessing khác hoặc chạy lại cùng engine là repeatability evidence, không là independent consensus. Tesseract đọc khác kiến trúc nhưng vẫn chia sẻ ảnh và lỗi crop, nên không bảo đảm độc lập thống kê. Kết quả hai engine giống nhau chỉ tăng bằng chứng, không chứng minh đúng tuyệt đối.
+
+### 5.2 Quy trình chồng OCR trên một ô
+
+1. Source cell được xác định bằng page/region/grid và role. Lưu original crop ref + transform.
+2. Đọc A từ ảnh gốc hoặc preprocessed image, ghi raw string, confidence, engine/version, bounding region; giữ cả raw trước normalization.
+3. Nếu ô là amount/count/per-share cần dùng cho tài chính, đọc B từ cùng vùng nguồn bằng lineage khác. Với native sạch, parser + geometry/metadata check là đường riêng, không bắt mọi native cell chạy OCR; native nghi vấn mới chuyển hybrid.
+4. Chuẩn hóa từng observation riêng, kiểm dấu, unit, role, period. So sánh typed candidate và source mark; không so số đã format mất thông tin.
+5. Nếu consensus đủ, tiếp tục rules. Nếu khác, phân loại xung đột chữ số/dấu/đơn vị/cột/kỳ/hàng hoặc nguồn. Xung đột cấu trúc thì re-detect header/row/neighbor context trước khi crop nhỏ hơn.
+6. Escalate có giới hạn: crop lại từ raster, thay render DPI, thử ảnh gốc không lọc, engine độc lập hoặc parser khác; giữ tất cả candidates và lịch sử.
+7. CandidateRepair chỉ xét các ứng viên quan sát được của đúng cell, cùng semantic binding. Nếu đủ chứng cứ và các BLOCK liên quan đạt, ghi lý do; nếu chưa đủ, tạo ReviewCase hoặc PARTIAL/REJECTED. Không tự tạo số bằng tổng trừ.
+8. Publish fact được phép; fact bị block giữ trong quarantine, không cho Analytics lấy nhầm.
+
+### 5.3 Routing theo trang, vùng, ô và mục tiêu câu hỏi
+
+| Tín hiệu | Route mặc định | Không được làm |
+|---|---|---|
+| Native glyph đầy đủ, Unicode/geometry/header hợp lệ | T0, kiểm layout và rule | Tin text layer chỉ vì có ký tự |
+| OCR overlay lệch ảnh hoặc chữ ký-only | Hybrid hoặc T1 theo vùng | Phân loại cả file là native |
+| Scan rõ, bảng đơn giản | T1 + T3 cho numeric cells + T5 | Chấp nhận single OCR rồi tính ratio |
+| Header nhiều kỳ, bảng không kẻ, mất mã | T2 + đối chiếu geometry + OCR cần thiết | Lấy cột trái/phải theo thứ tự tùy tiện |
+| Hai ứng viên xung đột | T4 trên vùng và context lân cận, sau đó T5 | Lấy majority mù hoặc confidence cao nhất |
+| Sai cân đối nhưng không xác định ô | Trace graph tới facts liên quan, re-read có ưu tiên | Bịa residual để khớp tổng |
+| Bảng ngoài scope câu hỏi | Có thể trì hoãn xử lý chi tiết; ghi chưa xử lý | Gọi toàn bộ report VERIFIED khi chưa kiểm đầy đủ |
+| Không có model/tài nguyên | Worker fallback đủ chuẩn hoặc explicit partial/review | Hạ chuẩn admission để có câu trả lời |
+
+### 5.4 Hai mode xử lý tài liệu
+
+**Full ingestion**: lập inventory và coverage, ưu tiên B01/B02/B03, sau đó B09; phù hợp lưu kho, benchmark. **Targeted extraction** (đề xuất sau MVP): đọc phần cần cho câu hỏi, dependency closure của rules, so sánh và evidence; kết quả gắn `coverage`, không giả rằng đã trích xuất đủ. Background workers trong sản phẩm phải có job thật, checkpoint và cancellation; không phải vòng gọi LLM vô hạn.
+
+### 5.5 Mô hình trạng thái của recovery (nội bộ, đề xuất)
+
+`OBSERVED → STRUCTURE_BOUND → SEMANTIC_BOUND → VALIDATED → ELIGIBLE` hoặc `NEEDS_RECHECK → RECHECKED → VALIDATED` / `NEEDS_REVIEW → REVIEWED → VALIDATED`. `BLOCKED` là trạng thái không cho analytics, `BUDGET_EXHAUSTED` là lý do dừng, không phải grade. Những tên này mô tả internal workflow; không thêm vào finite enum frozen mà không review version. Không tự xác minh bằng self-vote. Tất cả attempt ghi vào lineage; nguồn gốc không thay đổi.
+
+---
+
+## 6. Lựa chọn OCR mã nguồn mở và phương án tích hợp
+
+### 6.1 Stack đề xuất cho bản đầu tiên
+
+| Thành phần | Lựa chọn ban đầu | Ghi chú |
+|---|---|---|
+| PDF parsing | pdfplumber/pdfminer.six | Kế thừa A65–A66; native text/geometry |
+| PDF raster | PDFium qua pypdfium2/Pillow; OpenCV khi cần | Cần pin package/license thật; không dùng PyMuPDF mặc định do quyết định cũ |
+| OCR chính | PaddleOCR PP-OCR mobile với model Latin có tiếng Việt | Candidate mặc định dev; không kết luận tốt nhất trước đo |
+| OCR thứ hai | Tesseract `vie`/`eng`, numeric crop profile | Lineage khác; thực nghiệm numeric-only và nhãn tiếng Việt |
+| Table baseline | Geometry/anchor rules + PP-StructureV3 theo yêu cầu | Không bắt toàn pipeline heavy chạy ở mỗi trang |
+| Parser thay thế | Docling | Tích hợp sau khi baseline có lỗi structure cần giải quyết; tránh trùng OCR backend |
+| CPU alternate | RapidOCR/ONNX Runtime | A/B cùng weights để đo latency, RAM; không tính phiếu độc lập |
+| Vietnamese alternative | VietOCR | Nhãn khó, text crop; cần detector/geometry khác; đánh giá model license |
+| Advanced local OCR | PaddleOCR server; local PaddleOCR-VL khi được phép | Optional bundle, GPU nếu có; VLM không làm nguồn số duy nhất |
+| Parser thử nghiệm | MinerU, Surya, Table Transformer | Chưa nằm trong minimal install; chỉ đưa vào khi có lỗi và license/cost phù hợp |
+
+Kiểm tra tài liệu công khai ngày lập báo cáo: PaddleOCR có PP-OCRv5 multilingual Latin gồm tiếng Việt và đường triển khai local; PP-StructureV3 có pipeline phân tích tài liệu; RapidOCR có nhiều inference backend; Docling cho cấu hình OCR/layout/table structure riêng. Các điểm này xác nhận tính khả thi về năng lực, không chứng minh accuracy tài chính hay RAM của FinAgent. Nguồn kỹ thuật ở phụ lục. Không chốt release/model mới nhất, không mặc định giấy phép code bao phủ weights và transitive data.
+
+### 6.2 Engine selection là quyết định thực nghiệm, không theo marketing
+
+Baseline dev: pdfplumber + PDFium + Paddle mobile + Tesseract + geometry. Thêm PP-Structure khi geometry không đủ. Mỗi engine thêm cần so với baseline trên cùng dev set, cùng input quality, cùng máy, cold/warm, điều kiện acceptance giống nhau. Đo không chỉ CER mà exact numeric cell, mapping period/scope, silent errors, coverage, latency, peak RSS/VRAM và số lần review. Không giữ engine nếu chỉ tăng footprint mà không tăng năng lực/giảm chi phí có ý nghĩa.
+
+### 6.3 Registry cho model cục bộ (đề xuất)
+
+Tách `OcrEngineRegistry` khỏi `model-registry/1` của Gateway để không làm provider model registry gánh runtime OCR. Registry ghi engine_id, adapter_version, architecture/lineage group, model artifact SHA256, task capabilities (det/rec/layout/table), languages, supported device/backend, license/evidence, validated config, cold load profile, measured peak RSS/VRAM, supported OS, status candidate/qualified/disabled, test refs. Các status mới là schema nội bộ đề xuất, không thêm enum frozen cũ. Pin weights trong manifest, cấm remote model code mặc định, no auto-download khi xử lý hồ sơ. Model file không tin cậy cần định dạng an toàn và kiểm hash.
+
+---
+
+## 7. Pipeline đọc tài liệu và bảng tài chính (S0–S10 cập nhật)
+
+| Stage | Input → Output | Điều kiện hoàn tất/quality checks |
+|---|---|---|
+| S0 Document triage | DocumentRef → PagePlan[] | File type, page count, native glyph coverage, image fraction, orientation, script, page class; route từng vùng, lý do và unknown |
+| S1 Prepare image | PageRef + RenderPolicy → PreparedPage | Raster gốc/clean, DPI thực, cropbox/mediabox, rotation/deskew và affine thuận nghịch; ảnh gốc không mất |
+| S2 Layout | PreparedPage/native words → LayoutResult | Vùng table/header/footer/note/signature; không dùng chữ ký làm body; loại hành chính khỏi numeric index |
+| S3 Table | Layout + words → GridTable | Header, row/column roles, merged cells, code/note/value, multi-line label, continuation, confidence từng cấu trúc |
+| S4 OCR | CellBatch → CellReading[] | Nhiều lineage khi cần, raw, crop/source ref, per-reading quality, missing/unreadable explicit |
+| S5 Normalize | RawNumericCell + Locale/UnitContext → NormalizationResult | Locale vi-VN hoặc đã nhận diện; integer VND/Decimal per measure; no float; unit evidence; không sửa raw |
+| S6 Assemble | GridTable + metadata → DraftStatementBundle | B01 stock vs B02/B03 flow; nối trang; current/prior, Q/YTD, note linking; completeness |
+| S7 Semantic map | Draft + TemplateRegistry → mapped observations | versioned code mapping, aliases, parent, is_memo, measure/dimensions; code trùng/thiếu không đoán |
+| S8 Validate | Draft + RuleSet → ValidatedBundle | PASS/FAIL/NOT_EVALUATED/NOT_APPLICABLE theo rule, dependency-aware severity, grade và admission |
+| S9 Recover | Issues + source readings → RepairProposal / retry | Re-crop, table context, observed candidates only, budget và no silent overwrite |
+| S10 Review | ReviewCase + human decision → revision candidate | Source reading vs source truth, reviewer/expected revision/reason/hash; revalidate trước publish |
+
+### 7.1 Tiền xử lý ảnh thích ứng
+
+- Render theo page geometry; lưu kích thước raster thật, physical index, printed label, coordinate space; không gán bbox pixel theo nominal DPI một cách ngầm. Thử 300–400 DPI theo S1 cũ như cấu hình dev, đo trên phần cứng; DPI cao chỉ khi vùng nhỏ/ký tự cần, raster cap bảo vệ RAM.
+- Phát hiện rotation 0/90/180/270, deskew có giới hạn và evidence. Không tự chọn 180° khi thiếu tín hiệu; ghi review. Giữ bản gốc, grayscale/threshold/denoise là biến thể không phá hủy. Tách mực đỏ/xanh hoặc mask chữ ký nếu giảm nhiễu, không xóa dấu/chữ số thật; đối chiếu ảnh gốc khi nghi ngờ.
+- Crop ưu tiên row/column context nếu nghi lệch semantic; crop từng ô khi structure đã ổn. Padding ghi lại; tránh crop mất ngoặc âm/dấu đầu/cuối. Cùng source cell có thể có nhiều crop variant, tất cả phải ánh xạ lại vùng nguồn.
+- Native PDF: kiểm ToUnicode/cid, glyph ngoài trang, baseline matrix, overlay, font tiếng Việt, số ký tự body; kiểm quality thực, không suy từ tên file. Geometry anchor theo normalized page frame; dùng inverse transform khi hiển thị citation.
+
+### 7.2 Financial Table Understanding
+
+Bảng BCTC có thể không kẻ ô, dùng thụt lề, số dòng nhiều chữ, code có leading zero/hậu tố, note number dạng 4/7, các bảng nhiều trang. Dùng x-clustering, row baseline, header spans và template anchors; model structure là một observation, geometry là kiểm chứng. Column binding gồm header evidence, typed PeriodKey, column role, unit context, scope, table variant. Mỗi mapping phải có reason. Nếu nhiều mapping hợp lý, giữ conflict và không tự chọn cột.
+
+Nối trang bằng statement family/template, tiêu đề tiếp theo, page order, column roles/geometry, mã và subtotal rules; không nối chỉ vì code liên tục. Không bỏ lặp header hay row duplicate nếu chưa phân xử. Dòng “Trong đó” giữ `is_memo=true`, không cộng lại. Q1 quarter và YTD cùng interval/value có thể alias một fact nhưng source positions vẫn độc lập; Q2 flow chỉ derived từ YTD6m trừ Q1 khi đủ lineage và comparable, không tự làm nếu thiếu bridge.
+
+### 7.3 Number normalization và source marks
+
+| Raw | Kết quả minh họa | Lưu ý |
+|---|---|---|
+| `1.234.567` | 1234567 ở locale vi-VN, scale 1 | Định dạng nhóm 3, lưu raw |
+| `(1.234.567)` | -1234567 | Dấu âm là thông tin thiết yếu |
+| `0` | explicit_zero | Đúng ô, đúng measure |
+| `-` / `—` | source mark DASH, có thể explicit_zero | Chỉ khi template/semantics cho phép; không mặc định mọi dash là số 0 |
+| ô trắng | EMPTY hoặc MISSING, value null | Không tự suy 0 |
+| `4/7` trong cột TM | note reference | Không parse amount |
+| `01` trong cột code | string 01 | Không convert int |
+| `12,5` EPS/per-share | Decimal nếu schema/measure cho phép | Nếu chưa supported giữ observation, không ép VND integer |
+
+Mỗi bảng có currency/unit/scale riêng; bảng giải trình triệu đồng khác main report đồng. Chỉ normalize khi có unit evidence; currency khác VND không tự chuyển. Chuẩn hóa value bằng integer/Decimal; không rounding trước validation. Định dạng tiếng Anh hoặc tài liệu song ngữ dùng locale đã xác định, không đoán dấu phân cách theo một số riêng lẻ.
+
+### 7.4 Case nguồn FPT và HPG để thiết kế regression
+
+S1 §3 mô tả FPT riêng Q1/2026: scan, trang xoay ngang, cột current/prior, quý/lũy kế, mã TM, unit khác ở giải trình, holding và cổ tức, source conflict số cổ phiếu. S4 A50–A51 đính chính số đọc B02-23 và chênh tỷ giá; không lấy số cũ từ báo cáo chính thay số đã sửa trong hồ sơ. S4 §§19–20 mô tả HPG opening 01/01/2026 so với 31/12/2025, phân loại lại và reading error tại B01-320. Giữ literal ngày nguồn và basis; chỉ join fact khi bridge được duyệt. Các ca này là visible regression, không dùng để tune/calibrate hoặc coi là holdout. Không có PDF gốc trong lượt lập báo cáo nên chưa đối chiếu lại.
+
+---
+
+## 8. Tối ưu tài nguyên và OCR Orchestrator
+
+### 8.1 Các module điều phối
+
+| Module | Hợp đồng đề xuất | Trách nhiệm |
+|---|---|---|
+| DocumentInspector | inspect(page,ctx) → PageFeatures | Native quality, image/layout, orientation, document signals |
+| OcrRouter | plan(features,requirements,policy) → OcrPlan | Chọn route, lineage tối thiểu, constraints, reasons |
+| EngineRegistry | resolve(capability,policy) → EngineSpec[] | Chọn engine đủ quyền, version, device, weights |
+| ResourceManager | reserve(ResourceRequest,ctx) → Lease hoặc Denied | Atomic budgets về memory/device/CPU/queue, tenant fairness |
+| WorkerPool | execute(OcrTask,Lease,ctx) → AttemptResult | Lazy load, warm pool, isolated workers, timeout/cancel |
+| QualityEvaluator | evaluate(observations,context) → QualityVector | Đánh giá format, geometry, consensus, conflicts, rule results |
+| EscalationPlanner | next(issues,attempt_history,budget) → RecoveryPlan | Chọn scope/crop/model kế tiếp, không lặp nguyên kế hoạch |
+| CacheManager | get/put/invalidate(versioned key) | Cache observations/geometry/crops; không coi cache là truth |
+| EvidenceTracker | record(observations,transforms,attempts) → refs | Append-only lineage, provenance source |
+| PerformanceMonitor | record(metrics) | Time, peak resources, queue, failures, review rate |
+
+### 8.2 Scheduling và resource admission
+
+**CPU-first:** một worker OCR primary và một worker verify có thể chạy tuần tự trên máy hạn chế. Cấp concurrency theo đo peak memory và cấu hình máy, không theo số core CPU đơn thuần. Tránh oversubscription của BLAS/OpenMP/ONNX/Paddle; pin thread limits từng worker. CPU/GPU profile độc lập. Trên GPU có lease theo device và memory headroom, không để OCR cạnh tranh không kiểm soát với local embedding/LLM. Memory reservation là estimate bảo thủ, không đảm bảo inference không OOM; theo dõi process thực, xử lý fault và rollback.
+
+**Lazy loading + warm pooling:** nạp engine khi job đủ quyền và có lease. Giữ nóng engine primary/verify khi còn nhu cầu và RAM đủ; unload engine hiếm dùng theo idle TTL/LRU và pressure. Native library có thể giữ allocator cache dù Python object đã xóa; nếu cần reclaim chắc chắn thì kết thúc worker process có kiểm soát. Không unload sau mọi cell (cold start sẽ tăng latency). Giữ isolation bằng job context rõ, không giữ private image trong reusable buffers sau tác vụ.
+
+**Bounded processing:** giới hạn file/page/pixel, batch size, number of concurrent workers, attempts per cell/region, escalation levels, elapsed time, queue length và job total. Khi hết lease/deadline, cancel/chốt trạng thái; retry transient trong budget, không retry lỗi schema/ACL/license/unsupported. Kill worker treo theo deadline, thu hồi lease, giữ checkpoint; không publish nửa job. Điều phối OCR recovery tương tác ưu tiên hơn batch, có fairness không bỏ đói batch. Giới hạn worker, CPU affinity và thread count là tham số cần đo.
+
+**Budget đề xuất thử ở dev:** tối đa 2 đường đọc ban đầu cho mỗi nhóm cell, 1–2 biến thể đọc lại có mục đích trên cell/region xung đột, 1 lần đổi structural path trước review; ưu tiên tổng/hàng ảnh hưởng requested claims. Đây là giới hạn thử nghiệm không phải ngưỡng nhận dữ liệu. Không dùng để bỏ qua lượt kiểm tra độc lập; hết budget thì PARTIAL/C/D theo chính sách. Bulk pipeline và interaction có budget riêng. Nếu một job 300 trang không thể hoàn thành trong deadline tương tác, trả status/result thiếu bằng chứng và cho phép job xử lý tài liệu qua API, không tự chờ vô hạn.
+
+### 8.3 Kỹ thuật tối ưu và kiểm soát tác dụng phụ
+
+| Kỹ thuật | Lợi ích | Guardrail |
+|---|---|---|
+| Native-first + region routing | Giảm inference | Native quality/metadata gate trước khi admission |
+| Crop-first re-OCR | Không chạy cả trang lần nữa | Cần context đủ để xác định đúng ô; giữ bbox nguồn |
+| Adaptive DPI | Tăng chi tiết nơi cần | Không resize toàn tài liệu vô hạn; pixel cap |
+| Batch cell recognition | Giảm overhead | Mapping batch item IDs bất biến, kết quả lỗi theo từng ô |
+| Shared preprocessing | Giảm render và copy | Source hash + transform; không trộn ảnh từ tenant khác |
+| ONNX/backend tuning | Giảm latency/RAM tùy máy | Parity exact-value và sign/format, không suy độc lập |
+| Quantization | Có thể giảm memory/inference | A/B so raw numeric accuracy, calibration dev, pin artifact; không dùng nếu regression |
+| Selective escalation | Giảm heavy model usage | Escalation theo hard conflicts/coverage; không threshold confidence đơn độc |
+| Early exit | Dừng khi đủ bằng chứng | Chỉ sau minimum verification + rules + semantic binding |
+| Worker isolation | Giới hạn lỗi dependency/OOM | IPC có schema, no secrets/no outbound, restart bounded |
+| Cache immutable | Tránh OCR lại cùng crop | ACL/version/lineage/retention, không reuse across tenant |
+| Lazy feature bundles | Cài tối thiểu | Startup/readiness biết capability thiếu, không download ngầm |
+
+### 8.4 Cache, idempotency và invalidation
+
+Cache key tối thiểu gồm tenant_id, effective tier, document SHA256 + source revision, physical page/region/crop, original geometry + preprocess transform/version, DPI thực, engine/weights hash/adapter/backend/options, pipeline stage version. Artifact chuẩn hóa thêm locale, unit and column binding, template version; validation thêm ruleset; analytics thêm snapshot + ratio definition/policy/pack/options; retrieval thêm index version/ACL. Cache hit vẫn kiểm permission/tier và source revision, không nâng trust. OCR output cache chỉ là observations, không tự động approved facts. LRU/size quota riêng cho raster, model cache, result cache. Giữ raw evidence cần cho provenance, không purge cache nhầm thành xóa tài liệu nguồn. Review/restatement làm invalidation downstream theo refs, giữ run cũ bất biến. Purge tombstone chặn cả cache stale.
+
+### 8.5 Chế độ triển khai (profile, không phải trust mode)
+
+| Profile | Engine khả dụng | Cách chạy |
+|---|---|---|
+| CPU minimal | Native, mobile OCR, Tesseract, geometry | Một job hoặc concurrency thấp, batch, local parser/template |
+| CPU balanced | Thêm PP-Structure hoặc Docling theo nhu cầu | Warm primary, lazy structural; nhiều RAM nếu đo cho phép |
+| GPU enhanced | Thêm server OCR, local VLM nếu duyệt | GPU lease, CPU fallback đủ chuẩn, optional bundle |
+
+Ba profile dùng chung chính sách trust, rule, Ratio Kernel và Verifier. Profile CPU minimal không được tự trả số khi thiếu engine thứ hai. Không có cấu hình máy thực nên không cam kết RAM tối thiểu, VRAM hoặc tốc độ. Bước đầu chạy profiler end-to-end và theo worker, ghi OS, CPU cores/threads, RAM, GPU/driver, disk, model bundle size và tải song song. Model file size không bằng peak runtime RAM.
+
+### 8.6 Pseudocode điều phối (minh họa, không phải source code)
+
+```python
+# ctx/policy/snapshot do server cung cấp; mọi output là typed DTO.
+for page in inspected_document.pages:
+    plan = router.plan(page, requirements, policy)
+    observations = execute_bounded(plan, resource_manager, cache, ctx)
+    draft = bind_structure_and_semantics(observations, templates, ctx)
+    for required_cell in draft.ocr_numeric_cells:
+        ensure_independent_evidence_or_mark_unavailable(required_cell, ctx)
+    result = validator.validate(draft, rules, ctx)
+    while result.has_recoverable_issues and budget.remaining():
+        retry = recovery.next(result.issues, attempt_history, budget, ctx)
+        if not retry or retry.already_attempted:
+            break
+        new_obs = execute_bounded(retry, resource_manager, cache, ctx)
+        draft = merge_observations_without_overwrite(draft, new_obs, ctx)
+        result = validator.validate(draft, rules, ctx)
+    checkpoint(result)
+# Validate across pages/statements before publishing.
+bundle = reconcile_document_and_comparisons(all_checkpoints, ctx)
+review.enqueue_unresolved(bundle, ctx)
+canonical.publish_only_eligible(bundle, expected_revision, ctx)
+```
+
+---
+
+## 9. Kiểm chứng OCR và quản lý sai sót
+
+### 9.1 Quality vector và hạng bằng chứng
+
+Không cộng một weighted score tùy ý rồi cho pass. QualityVector giữ độc lập: source integrity, geometry/column quality, raw format, unit/period/scope binding, engine confidence theo từng lineage, consensus, applicable rule outcomes, completeness, source conflicts, human review. Confidence của engine là tín hiệu ML, không là xác suất fact đúng. Chưa calibration thì giữ raw scores và reason, không báo “99% chắc chắn”.
+
+| Hạng | Điều kiện đề xuất thận trọng | Eligibility |
+|---|---|---|
+| A | Native sạch có structure/semantic proof, hoặc OCR có đường độc lập và kiểm chứng kế toán/nguồn mạnh, hoặc review có evidence; mọi BLOCK liên quan đã đạt, không conflict chưa giải quyết | Eligible theo fact + policy; không đồng nghĩa audited |
+| B | >=2 đường OCR độc lập khớp typed value/source semantics; format/geometry/metadata đạt, không BLOCK hoặc conflict; có thể chưa có đẳng thức áp dụng | Eligible khi dependency đủ và mode cho phép |
+| C | Single source/thiếu corroboration; format có thể hợp lệ nhưng chưa đủ evidence | Strict chặn; Useful chỉ hiện raw chưa xác minh, không ratio/score |
+| D | Xung đột chưa phân xử, format/metadata sai, BLOCK, thiếu evidence thiết yếu | Chặn tất cả mode |
+
+Định nghĩa này cụ thể hóa A06–A08. Nếu có conflict source đã chứng minh đúng là bất nhất của tài liệu, giữ source values và issue; chỉ cho sử dụng fact ở task không phụ thuộc conflict khi rule/policy cho phép. Không coi human_verified là xác nhận chất lượng kế toán.
+
+### 9.2 Phân loại lỗi và cách recovery
+
+| Lỗi | Ví dụ | Hành vi |
+|---|---|---|
+| READING | 8 thành 3; mất ngoặc | Crop/context, engine độc lập, observed candidate only |
+| GEOMETRY | Dính hai cột; crop mất số cuối | Re-segment row/table, original bbox |
+| SEMANTIC | Nhầm mã 24 memo vào tổng; prior thành current | Template/header binding; không sửa số để bù |
+| PERIOD/SCOPE/UNIT | Q1 vs YTD6m; riêng vs hợp nhất; triệu vs đồng | Hard block join/normalization; hỏi/đọc nguồn |
+| SOURCE | Hai bảng nguồn in mâu thuẫn, restatement | Giữ nguyên số, source conflict/bridge, no auto repair |
+| RESOURCE | OOM, timeout, missing model | Bounded retry/fallback hoặc review/partial |
+| POLICY/SECURITY | Không quyền crop, tenant mismatch, outbound denied | Fail-closed, không retry đường lách |
+| UNKNOWN | Chưa đủ bằng chứng phân loại | Không kết luận source sai; review |
+
+### 9.3 Constrained repair
+
+Tập ứng viên cho mỗi cell chỉ từ observed raw values có source provenance. Candidate repair graph gồm fact nodes, constraint edges và dependencies. Ưu tiên đọc lại ô có bất đồng, confidence thấp, geometry rủi ro, nhiều constraint liên quan và impact lớn. Bounded enumeration/constraint solver chỉ chọn giữa candidates thật; mỗi proposal ghi affected IDs, prior/after, rule runs, search completeness và uniqueness. Nếu search bị cắt vì budget thì không tuyên bố nghiệm duy nhất. Tất cả BLOCK applicable phải đạt; metadata và evidence không được thiếu. Hai ứng viên cùng khớp hoặc không ứng viên khớp → review. Đẳng thức chỉ là constraint, không tự tạo candidate từ residual. Hai lỗi bù trừ vẫn có thể làm cân đối đúng; test mutation bắt buộc. Nếu rule sai template/period/sign, sửa rule qua review version, không sửa dữ liệu để pass.
+
+Ví dụ giả lập (đơn vị thống nhất): total assets A=10.500, liabilities=6.200, equity=4.100. Agent phát hiện lệch 200. OCR lại đúng vùng equity và totals từ ảnh gốc; nếu không đọc được 4.300 từ nguồn thì không được tạo số 4.300. Nếu nguồn thực in 4.100, giữ source inconsistency và chặn task phụ thuộc. Nếu hai đường đọc độc lập xác nhận một candidate khác thực sự có trên ảnh và mọi constraint/metadata đúng, đề xuất sửa reading với lineage. Đây không phải số liệu doanh nghiệp thật.
+
+### 9.4 Human review và canonical publication
+
+ReviewCase hiển thị source crop, trang gốc, header/neighbor cells, raw readings, engine versions, unit/period, rule issues, reason. Quyết định confirm_reading, correct_reading, acknowledge_source_conflict hoặc yêu cầu bổ sung evidence; không tự bấm hộ người duyệt. Ghi reviewer principal, timestamp, reason, expected revision, decision digest/idempotency. Hai concurrent review khác revision → conflict/409. Sau review, validator chạy lại và tạo revision append-only, không sửa trực tiếp snapshot cũ. Human correction xác nhận “đọc đúng nguồn”, không biến source inconsistency thành PASS. Nếu không có người duyệt thì giữ WAITING_REVIEW/PARTIAL, Agent trả thiếu dữ liệu. Gold reviewer và runtime reviewer là hai workflow khác; runtime corrections chỉ là candidate cho benchmark, không tự thành Gold.
+
+---
+
+## O. Hợp đồng adapter thực thi và acceptance
+
+T0 native không phải OCR; T2 structure là capability bổ trợ; T3 independent verification có thể chạy song song T1; T4 recovery chỉ khi cần, không bắt buộc đi tuần tự. `OCR Registry` tách với `LLM ModelRegistry`. Nhận diện lineage từ artifact/model family thực tế, không từ tên package. Nếu không xác minh độc lập, đánh dấu unknown/correlated. Không gọi RapidOCR và Paddle cùng weights là hai phiếu. Native + OCR đối chiếu chỉ hỗ trợ khi lớp text thật sự đáng tin và cùng vùng nguồn; không tính một hidden OCR layer là native độc lập nếu chưa chứng minh.
+
+| Port | Input | Output / lỗi |
+|---|---|---|
+| DocumentInspector.inspect | DocumentRef, task requirements, ctx | PagePlan[] (native/ocr/hybrid, reason, risk, capabilities) |
+| Renderer.render/crop | PageRef, RenderPolicy, region | raster ref, actual pixel dims, source coordinate transform, hash; oversize/corrupt typed error |
+| LayoutAdapter.detect | PreparedPage, model lease | blocks, tables, raw polygons, scores, lineage |
+| TableAdapter.structure | region, words/layout candidates | row/col boundaries, role candidates, spans, continuation refs, quality reasons |
+| OcrAdapter.read | CellBatch/RegionBatch, EngineOptions, lease, ctx | item-ID keyed readings, raw text, raw score, artifact lineage, elapsed/failed items |
+| QualityEvaluator.evaluate | observations + semantic bindings + rule results | QualityVector, missing/conflict sets, admission recommendation only |
+| OcrOrchestrator.plan/execute | Page/region requirements, resource/policy budget | attempt plans, immutable observations, retry status |
+| ResourceManager.acquire/release | engine capability, task class, budget | exclusive/shared lease, deadline, resource estimate; denied/timeout outcome |
+| RecoveryPort.submit | authorized plan, source revision | job ref, proposed observations (not facts) |
+
+### O.1 Engine lifecycle
+
+`UNAVAILABLE → COLD → LOADING → READY → BUSY → READY → EVICTING → COLD` và lỗi `FAILED/QUARANTINED` là trạng thái logic đề xuất, chưa freeze enum. Model load qua registry, kiểm hash/rights/dependencies trước import. Chỉ một loader mỗi artifact/worker, lease refcount giữ model đang dùng không bị evict; cancellation gửi signal rồi kill worker nếu quá hạn. IPC chỉ truyền IDs/path do server tạo và typed DTO, không pickle tùy ý hoặc đường dẫn user. Worker chết thì invalidate lease, bỏ output chưa commit, retry idempotent. Không giả định `del model` giải phóng native RSS/VRAM; đo process tree, worker recycling khi cần. Cap concurrency theo CPU threads/RAM/VRAM, ưu tiên interactive có fair queue. Không cài đồng thời mọi backend; optional extras sau smoke test. Profile minimal phải còn khả năng independent reading hoặc fail-closed.
+
+### O.2 Điều phối đọc lại và điểm dừng
+
+| Tín hiệu | Recovery action đầu tiên | Nếu vẫn không đạt |
+|---|---|---|
+| Native thiếu/garbled/overlay | route đúng vùng scan | T1 + independent T3 |
+| Lệch cột / header mơ hồ | đọc header+neighbor, đổi segmentation | T2 structure adapter; review binding |
+| Mất dấu, chữ số, dash/blank | crop rộng đủ context, ảnh gốc + biến thể có lineage | independent model hoặc higher DPI có budget |
+| Đẳng thức lệch | tìm conflict dependency, đọc lại cả total và leaf cần thiết | bounded candidate solver, không sinh residual |
+| Hai đường đọc đồng thuận nhưng metadata sai | kiểm đúng unit/period/role trước | review metadata, không nâng hạng |
+| Đã đọc đúng nguồn nhưng báo cáo mâu thuẫn | giữ observations và source conflict | block affected task hoặc WARN khi có bridge |
+| OOM/model unavailable | thu hồi lease, hạ batch/đổi eligible backend | partial + review; không giảm trust policy |
+
+Mỗi plan có `attempt_fingerprint` gồm source region + transform + model artifact/options + purpose. Không lặp fingerprint trừ transient retry budget. Recovery không có tiến bộ nếu không thêm candidate mới, cải thiện geometry/semantic evidence hoặc giải quyết issue. Kết thúc `resolved`, `unresolved`, `budget exhausted`, `policy denied`, `source missing` là outcomes logic; không tự thêm closed enum. Không dùng confidence raw làm cutoff admission. Đọc lại vùng ảnh luôn giữ original crop và inverse mapping. Mọi candidate kể cả loại bỏ phải truy vết.
+
+### O.3 Chương trình triển khai và đo tối ưu
+
+M1 chỉ native + rendering. M2 tích hợp một primary mobile và Tesseract independently; chạy smoke trên ảnh thật có quyền, đo cold/warm từng adapter, exact numeric fixtures, sign/mark/crop, timeout. M3 repair/review cùng Validator. M6 chỉ thêm T2/T4 nếu dev ablation chứng minh lợi ích. So B3/B4 trên cùng tập, same policy và hardware; báo peak total RSS, peak VRAM, CPU time, wall latency, engine attempts, cache hit, review count, admitted coverage, exactness, silent errors. Tối ưu không được tăng lỗi không cờ hoặc giảm chất lượng/coverage ngoài biên đã duyệt. Kết quả profile và license còn NOT_RUN; không khẳng định engine nào thắng trước số đo.
