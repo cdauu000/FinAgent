@@ -12,12 +12,13 @@ import math
 import re
 from pathlib import Path
 import time
+from typing import NamedTuple
 
 from .contracts.base import ContractError
 from .contracts.context import BindingEvidence, ContextBinding, EvidenceRef
 from .contracts.geometry import Affine, Box, CoordinateSpace, PageGeometry, RasterProvenance, RegionRef
 from .contracts.identity import PageId, PageRef, RegionId
-from .contracts.native import (Glyph, ImageOccurrence, MetadataCandidate, NativeCell, NativeResult, OcrRequirement,
+from .contracts.native import (Glyph, ImageOccurrence, MetadataCandidate, NativeCell, NativeResult, NativeWindowResult, OcrRequirement,
                               PageInspection, RouteDecision, TableCandidate, TextSpan, WorkerRequest)
 from .local_store import SyntheticCatalog, atomic_write, digest
 from .native_numbers import role_candidates
@@ -169,8 +170,16 @@ def crop_raster(image,provenance,source_box,*,clip=False):
     result=image.crop((left,top,right,bottom));m=provenance.transform
     mapped=m.model_copy(update={"e":m.e-left,"f":m.f-top})
     # Pixel edge rounding expands actual source coverage; record that actual coverage.
-    inv=m.inverse();points=[inv.apply(x,y) for x in (left,right) for y in (top,bottom)]
-    actual=box((min(p[0] for p in points),min(p[1] for p in points),max(p[0] for p in points),max(p[1] for p in points)))
+    # Invert in crop-local pixels to avoid cancellation against the page translation.
+    inv=mapped.inverse()
+    points=[inv.apply(x,y) for x in (0,result.width) for y in (0,result.height)]
+    edges=(min(p[0] for p in points),min(p[1] for p in points),max(p[0] for p in points),max(p[1] for p in points))
+    requested=(coverage.x0,coverage.y0,coverage.x1,coverage.y1)
+    # Snap only inverse-affine arithmetic roundoff to the requested edge. Keep
+    # real outward pixel rounding; never shrink an actual clipped region to fit.
+    frame_magnitude=max(1.0,*(abs(v) for v in requested))
+    actual=box(tuple(target if abs(value-target)<=32*math.ulp(frame_magnitude) else value
+                     for value,target in zip(edges,requested,strict=True)))
     actual=intersection(actual,provenance.source_coverage)
     import io
     encoded=io.BytesIO();result.save(encoded,format="PNG")
@@ -181,7 +190,45 @@ def crop_raster(image,provenance,source_box,*,clip=False):
         "parent_raster_hash":provenance.sha256})
 
 
+class PageWindowInspection(NamedTuple):
+    source_page_count: int
+    pages: tuple[PageInspection, ...]
+    profile: dict[str, float]
+
+
+def inspect_page_window(data: bytes, request: WorkerRequest, output: Path, catalog: SyntheticCatalog,
+                        *, start: int, count: int) -> PageWindowInspection:
+    """Observe a bounded part of the exact original without a publishable NativeResult."""
+    if (type(start) is not int or start < 0 or type(count) is not int
+            or not 0 < count <= min(request.limits.max_pages, request.budget.max_batch_items)):
+        raise ContractError("INVALID_PAGE_WINDOW")
+    total, pages, _, times = _extract_pdf(data, request, output, catalog, window=range(start, start+count))
+    return PageWindowInspection(total, tuple(pages), times)
+
+
 def process_pdf(data: bytes,request: WorkerRequest,output: Path,catalog: SyntheticCatalog) -> NativeResult:
+    _, pages, handoffs, times = _extract_pdf(data, request, output, catalog)
+    return native_result(request,pages,handoffs,times)
+
+
+def process_native_window(data,request,output,catalog):
+    window=request.window
+    total,pages,handoffs,times=_extract_pdf(data,request,output,catalog,
+        window=range(window.start,window.start+window.count),handoff=True)
+    return native_result(request,pages,handoffs,times,window=window,source_page_count=total)
+
+
+def native_result(request,pages,handoffs,times,**window):
+    routes={p.route.route for p in pages}
+    route=next(iter(routes)) if len(routes)==1 else "AMBIGUOUS" if "AMBIGUOUS" in routes else "HYBRID"
+    kind=NativeWindowResult if window else NativeResult
+    result=kind(source=request.source,encrypted=False,pages=tuple(pages),route=route,
+                ocr_requirements=tuple(handoffs),profile=times,**window)
+    if len(result.model_dump_json().encode())>request.limits.max_output_bytes:raise ContractError("OUTPUT_SIZE_LIMIT")
+    return result
+
+
+def _extract_pdf(data, request, output, catalog, *, window=None, handoff=False):
     catalog.require(data)
     if digest(data)!=request.source.sha256 or len(data)!=request.source.byte_length:raise ContractError("SOURCE_HASH_MISMATCH")
     limits=request.limits
@@ -196,10 +243,12 @@ def process_pdf(data: bytes,request: WorkerRequest,output: Path,catalog: Synthet
     times["pdf_open_ms"]=(time.perf_counter()-started)*1000
     pages=[];handoffs=[];raster_bytes=0
     with document:
-        if len(document)>min(32,limits.max_pages,request.budget.max_batch_items):raise ContractError("PAGE_LIMIT")
+        total_pages=len(document)
+        if window is None and total_pages>min(32,limits.max_pages,request.budget.max_batch_items):raise ContractError("PAGE_LIMIT")
+        if window is not None and window.stop>total_pages:raise ContractError("PAGE_WINDOW_OUT_OF_RANGE")
         encrypted=r.FPDF_GetSecurityHandlerRevision(document)!=-1
         if encrypted:raise ContractError("ENCRYPTED_PDF_UNSUPPORTED")
-        for index in range(len(document)):
+        for index in range(total_pages) if window is None else window:
             if request.execution.deadline.remaining_ms(now_ms=int(time.monotonic()*1000),clock_id="host-monotonic")==0:
                 raise ContractError("DEADLINE_EXCEEDED")
             inspect_start=time.perf_counter();native_time=render_time=crop_time=0.0
@@ -305,18 +354,14 @@ def process_pdf(data: bytes,request: WorkerRequest,output: Path,catalog: Synthet
                 pages.append(PageInspection(geometry=geometry,source_space=space,raw_text=raw,glyphs=tuple(glyphs),words=words,lines=lines,
                     images=tuple(images),annotation_boxes=tuple(annotations),risks=tuple(dict.fromkeys(risks)),route=decision,tables=tables,
                     raster=provenance,renderer="pypdfium2-5.15.2",metadata=metadata_candidates(lines,tables,crop),region_routes=tuple(regional)))
-                if required:
+                if required and (window is None or handoff):
                     handoffs.append(OcrRequirement(task_id=request.attempt.task_id.root+f"-p{index}",item_id=f"ocr-item-{ref.page_id.root}",source=request.source,
                         region=region(ref,space,crop,"ocr-region-"+ref.page_id.root),raster=provenance,attempt=request.attempt,
                         execution=request.execution,budget=request.budget,required_capabilities=required,reasons=reasons))
                 for key,value in (("inspection_ms",(time.perf_counter()-inspect_start)*1000-native_time-render_time-crop_time),
                                   ("native_extraction_ms",native_time),("render_ms",render_time),("crop_ms",crop_time)):
                     times[key]=times.get(key,0.0)+max(0.0,value)
-    routes={p.route.route for p in pages}
-    route=next(iter(routes)) if len(routes)==1 else "AMBIGUOUS" if "AMBIGUOUS" in routes else "HYBRID"
     times.update(cpu_ms=(time.process_time()-cpu)*1000,total_ms=(time.perf_counter()-started)*1000,raster_buffer_bytes=float(raster_bytes),
                  temporary_bytes=float(sum(p.stat().st_size for p in output.iterdir() if p.is_file())))
     if times["temporary_bytes"]>request.budget.temp_bytes:raise ContractError("TEMP_BUDGET_EXCEEDED")
-    result=NativeResult(source=request.source,encrypted=False,pages=tuple(pages),route=route,ocr_requirements=tuple(handoffs),profile=times)
-    if len(result.model_dump_json().encode())>limits.max_output_bytes:raise ContractError("OUTPUT_SIZE_LIMIT")
-    return result
+    return total_pages, pages, handoffs, times

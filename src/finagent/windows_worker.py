@@ -20,7 +20,8 @@ import uuid
 
 from .contracts.base import ContractError
 from .contracts.native import WorkerRequest, WorkerResponse
-from .local_store import SyntheticCatalog, atomic_write, digest, read_bounded, strict_json
+from .local_store import SyntheticCatalog, atomic_write, digest, read_bounded, strict_json, workspace_bytes
+from .public_development import require_profile
 
 
 class BasicLimits(c.Structure):
@@ -122,6 +123,75 @@ class WindowsJob:
         if (accounting.user_time+accounting.kernel_time)/10000>=self.cpu_limit_ms:
             self.terminate();return True
         return False
+    def _enumerate_pids(self, slots=2):
+        """Grow only on ERROR_MORE_DATA, independently of the active-process limit."""
+        for _ in range(3):
+            class ProcessList(c.Structure):
+                _fields_=[("assigned",w.DWORD),("count",w.DWORD),("ids",c.c_size_t*slots)]
+
+            ids=ProcessList()
+            ok=self.k.QueryInformationJobObject(self.handle,3,c.byref(ids),c.sizeof(ids),None)
+            error=c.get_last_error() if not ok else 0
+            listed=tuple(p for p in ids.ids[:min(ids.count,slots)] if p)
+            complete=bool(ok and ids.assigned==ids.count==len(set(listed)))
+            if error!=234 or not slots<ids.assigned<=32:
+                return listed,complete,ids.assigned,slots
+            if _==2:
+                return listed,False,ids.assigned,slots
+            slots=ids.assigned
+
+    def sample_tree_memory(self):
+        """Return partial observations explicitly when membership or access churns."""
+        class MemoryCounters(c.Structure):
+            _fields_=[("cb",w.DWORD),("faults",w.DWORD),*[(n,c.c_size_t) for n in
+                ("peak_ws","working_set","peak_paged","paged","peak_nonpaged","nonpaged","pagefile","peak_pagefile")]]
+        pids,complete,assigned,slots=self._enumerate_pids()
+        self.k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD];self.k.OpenProcess.restype=w.HANDLE
+        self.k.IsProcessInJob.argtypes=[w.HANDLE,w.HANDLE,c.POINTER(w.BOOL)]
+        self.k.IsProcessInJob.restype=w.BOOL
+        psapi=c.WinDLL("psapi",use_last_error=True)
+        psapi.GetProcessMemoryInfo.argtypes=[w.HANDLE,c.c_void_p,w.DWORD];psapi.GetProcessMemoryInfo.restype=w.BOOL
+        total=0;measured=0
+        for pid in dict.fromkeys(pids):
+            owned=pid!=self.pid
+            handle=self.k.OpenProcess(0x1000,False,pid) if owned else self.process
+            if not handle:
+                continue
+            try:
+                belongs=w.BOOL()
+                if not self.k.IsProcessInJob(handle,self.handle,c.byref(belongs)) or not belongs.value:
+                    continue
+                info=MemoryCounters();info.cb=c.sizeof(info)
+                if psapi.GetProcessMemoryInfo(handle,c.byref(info),info.cb):
+                    total+=info.working_set
+                    measured+=1
+            finally:
+                if owned:self.k.CloseHandle(handle)
+        if complete and measured==assigned:
+            after,stable,_,_=self._enumerate_pids(slots)
+            complete=stable and set(after)==set(pids)
+        else:
+            complete=False
+        return total if measured else None,complete and measured>0,assigned,slots
+
+    def sampled_tree_rss(self):
+        total,complete,_,_=self.sample_tree_memory()
+        return total if complete else None
+    def sampled_aggregate_memory(self):
+        """Coordinator private commit plus conservative child Job peak commit.
+
+        Sum of peaks is an upper bound, not a simultaneous RSS measurement.
+        Includes coordinator buffers/IPC and all resident child runtime/models.
+        """
+        class Memory(c.Structure):
+            _fields_=[('cb',w.DWORD),('faults',w.DWORD),*[(n,c.c_size_t) for n in
+                ('peak_ws','working_set','peak_paged','paged','peak_nonpaged','nonpaged','pagefile','peak_pagefile','private')]]
+        psapi=c.WinDLL('psapi',use_last_error=True);psapi.GetProcessMemoryInfo.argtypes=[w.HANDLE,c.c_void_p,w.DWORD];psapi.GetProcessMemoryInfo.restype=w.BOOL
+        info=Memory();info.cb=c.sizeof(info);limits=ExtendedLimits()
+        if not psapi.GetProcessMemoryInfo(self.k.GetCurrentProcess(),c.byref(info),info.cb):raise ContractError('COORDINATOR_MEMORY_QUERY_FAILED')
+        if not self.k.QueryInformationJobObject(self.handle,9,c.byref(limits),c.sizeof(limits),None):raise ContractError('WORKER_METRICS_FAILED')
+        return {'coordinator_private_bytes':info.private,'coordinator_rss_bytes':info.working_set,
+            'worker_peak_committed_bytes':limits.peak_job_memory,'aggregate_committed_upper_bound':info.private+limits.peak_job_memory}
     def metrics(self):
         limits=ExtendedLimits();accounting=Accounting();rate=CpuRate();exit_code=w.DWORD()
         # Kernel process-exit notification can precede Job accounting updates.
@@ -163,8 +233,13 @@ class WorkerRun:
 
 
 class NativeWorker:
-    def __init__(self,runtime_root: Path,catalog: SyntheticCatalog):
+    def __init__(self,runtime_root: Path,catalog: SyntheticCatalog,*,authorizer=None):
+        if catalog.public_development is not None:
+            catalog.public_development.require_root(runtime_root)
+            if authorizer is None:
+                raise ContractError("PUBLIC_DEVELOPMENT_COMPOSITION")
         runtime_root.mkdir(parents=True,exist_ok=True);self.root=runtime_root.resolve(strict=True);self.catalog=catalog
+        self.authorizer=authorizer
         self._slot=threading.Lock()
     def run(self,data: bytes,request: WorkerRequest,*,cancel: threading.Event | None=None) -> WorkerRun:
         if not self._slot.acquire(blocking=False):raise ContractError("WORKER_BUSY")
@@ -173,6 +248,11 @@ class NativeWorker:
     def _run(self,data: bytes,request: WorkerRequest,*,cancel: threading.Event | None=None) -> WorkerRun:
         self.catalog.require(data)
         if digest(data)!=request.source.sha256:raise ContractError("SOURCE_HASH_MISMATCH")
+        policy=require_profile(self.catalog.public_development,request.execution)
+        if policy is not None:
+            policy.native_request(request,self.root)
+            policy.verify_runtime()
+            policy.authorize(request.execution,self.authorizer,"process")
         now=int(time.monotonic()*1000)
         if request.execution.deadline.clock_id!="host-monotonic":raise ContractError("INVALID_CLOCK")
         wall_ms=request.execution.deadline.remaining_ms(now_ms=now,clock_id="host-monotonic")
@@ -184,6 +264,8 @@ class NativeWorker:
         directory=self.root/("attempt-"+uuid.uuid4().hex);directory.mkdir();(directory/"tmp").mkdir()
         atomic_write(directory/"source.pdf",data);atomic_write(directory/"request.json",request.model_dump_json().encode())
         start=time.perf_counter();ready_ms=None;state="FAILED";response=None;evidence={}
+        rss=TreeRssProfile()
+        temp_peak=workspace_bytes(directory)
         try:
             with WindowsJob(request.budget.ram_bytes,wall_ms,request.budget.cpu_slots) as job:
                 job.launch([sys.executable,"-I","-B","-m","finagent.native_worker_main",str(directory),str(self.catalog.root)],directory,worker_environment(directory/"tmp"))
@@ -191,12 +273,22 @@ class NativeWorker:
                     elapsed=(time.perf_counter()-start)*1000
                     if ready_ms is None and (directory/"ready.json").exists():ready_ms=elapsed
                     if cancel is not None and cancel.is_set():state="CANCELLED";job.terminate();break
-                    if elapsed>=wall_ms:state="TIMED_OUT";job.terminate();break
+                    if int(time.monotonic()*1000)>=request.execution.deadline.monotonic_ms:
+                        state="TIMED_OUT";job.terminate();break
                     if job.enforce_cpu_budget():state="CPU_LIMIT";break
-                    if sum(p.stat().st_size for p in directory.rglob("*") if p.is_file())>request.budget.temp_bytes:
+                    temp_bytes=workspace_bytes(directory)
+                    temp_peak=max(temp_peak,temp_bytes)
+                    if temp_bytes>request.budget.temp_bytes:
                         state="TEMP_LIMIT";job.terminate();break
+                    rss.observe(job)
                     time.sleep(.01)
                 evidence=job.metrics()
+                evidence["supervisor_stop_trigger"]=state
+                # Draining/querying the killed tree can cross the absolute
+                # deadline after a CPU guard fired in the same polling turn.
+                # Deadline outcome takes precedence; keep the physical trigger.
+                if state!="CANCELLED" and int(time.monotonic()*1000)>=request.execution.deadline.monotonic_ms:
+                    state="TIMED_OUT"
                 if state not in ("CANCELLED","TIMED_OUT","TEMP_LIMIT","CPU_LIMIT"):
                     path=directory/"response.json"
                     if path.is_file():
@@ -210,15 +302,48 @@ class NativeWorker:
                 filesystem_confinement="NOT_ENFORCED",network_denial="NOT_ENFORCED",untrusted_processing="NOT_READY",
                 cpu_time_enforcement="supervisor_OS_accounting_poll_10ms_plus_periodic_Job_backup",
                 max_threads="environment_hint_not_OS_thread_limit")
+            evidence.update(rss.evidence(),sampled_peak_temp_bytes=temp_peak)
             return WorkerRun(state,response,directory,evidence)
         finally:
             cleanup=time.perf_counter()
             (directory/"source.pdf").unlink(missing_ok=True);(directory/"request.json").unlink(missing_ok=True)
             evidence["cleanup_ms"]=(time.perf_counter()-cleanup)*1000
-            evidence["retained_synthetic_bytes"]=sum(p.stat().st_size for p in directory.rglob("*") if p.is_file())
+            evidence["retained_synthetic_bytes"]=workspace_bytes(directory)
 
     def purge_attempt(self,directory: Path):
         # Only an explicitly supplied, server-generated attempt under this configured root.
         resolved=directory.resolve(strict=True)
         if resolved.parent!=self.root or not resolved.name.startswith("attempt-") or directory.is_symlink():raise ContractError("UNSAFE_PURGE_PATH")
         shutil.rmtree(resolved)
+
+
+class TreeRssProfile:
+    """Keep incomplete sums out of the complete sampled working-set peak."""
+    def __init__(self):
+        self.peak=None
+        self.partial_peak=None
+        self.complete=0
+        self.partial=0
+        self.unavailable=0
+        self.assigned=0
+        self.slots=0
+
+    def observe(self,job):
+        total,complete,assigned,slots=job.sample_tree_memory()
+        self.assigned=max(self.assigned,assigned)
+        self.slots=max(self.slots,slots)
+        if complete:
+            self.complete+=1
+            self.peak=max(self.peak or 0,total)
+        else:
+            self.unavailable+=1
+            if total is not None:
+                self.partial+=1
+                self.partial_peak=max(self.partial_peak or 0,total)
+
+    def evidence(self):
+        coverage="PARTIAL" if self.unavailable else "ALL_POLLED_SAMPLES" if self.complete else "NO_SAMPLES"
+        return dict(sampled_peak_tree_rss_bytes=self.peak,rss_samples_available=self.complete,
+                    rss_samples_unavailable=self.unavailable,rss_samples_partial=self.partial,
+                    sampled_peak_partial_tree_rss_bytes=self.partial_peak,rss_sample_coverage=coverage,
+                    rss_max_assigned_pids=self.assigned,rss_max_buffer_slots=self.slots,sampling_interval_ms=10)

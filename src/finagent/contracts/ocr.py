@@ -4,14 +4,15 @@ from __future__ import annotations
 import hashlib
 import json
 from decimal import Decimal
-from typing import Literal, Protocol, Self
+from typing import Annotated, Literal, Protocol, Self
 
 from pydantic import Field, model_validator
 
-from .base import ContractError, FrozenModel, IdText, SafeError, Sha256, ShortText, VersionText
+from .base import ContractError, FrozenModel, IdText, PositiveInt, SafeError, Sha256, ShortText, VersionText
 from .context import ContextBinding, EvidenceRef
 from .execution import AttemptRef, Deadline, ExecutionContext, LeaseRef, require_attempt
-from .geometry import RegionRef
+from .geometry import Box, RasterProvenance, RegionRef
+from .native import LocaleProfile, Role
 from .identity import ArtifactId, EngineId, ItemId, PrincipalId, ReadingId, RevisionId, SourceRef, TaskId
 from .numeric import SourceNumber
 
@@ -89,6 +90,20 @@ class OcrItem(FrozenModel):
     item_id: ItemId
     region: RegionRef
     printed_code: ShortText | None
+    input_raster: RasterProvenance | None = None
+    input_variant: Literal["raw","clean"] | None = None
+    role: Role | None = None
+    locale: LocaleProfile | None = None
+
+    @model_validator(mode="after")
+    def input_binding(self) -> Self:
+        image=self.input_raster
+        if (image is None)!=(self.input_variant is None):raise ValueError("Input raster and variant must be paired")
+        if image is not None and (image.page!=self.region.page or image.source_space!=self.region.space.space_id or
+                                  not image.source_coverage.contains(self.region.bbox)):
+            raise ValueError("Input image must cover exact item source region")
+        if (self.role is None)!=(self.locale is None):raise ValueError("Normalization requires explicit role and locale together")
+        return self
 
 
 class OcrTask(FrozenModel):
@@ -100,6 +115,9 @@ class OcrTask(FrozenModel):
     kind: Literal["cell","region"]
     items: tuple[OcrItem, ...] = Field(min_length=1,max_length=256)
     languages: tuple[IdText, ...] = Field(min_length=1,max_length=16)
+    parent_attempt: AttemptRef | None = None
+    parent_result_sha256: Sha256 | None = None
+    parent_job_revision: PositiveInt | None = None
 
     @model_validator(mode="after")
     def task_consistency(self) -> Self:
@@ -109,6 +127,12 @@ class OcrTask(FrozenModel):
             raise ValueError("Duplicate immutable item IDs")
         if any(i.region.page.source!=self.source for i in self.items):
             raise ValueError("Cross-source/tenant batch item")
+        parent=self.parent_attempt
+        if any(x is not None for x in (parent,self.parent_result_sha256,self.parent_job_revision)):
+            if parent is None or self.parent_result_sha256 is None or self.parent_job_revision is None:
+                raise ValueError("Parent lineage requires complete committed-result binding")
+            if (parent.source_revision!=self.source.revision_id or parent.task_id==self.task_id or parent.attempt_id==self.attempt.attempt_id):
+                raise ValueError("OCR task needs a fresh child task and physical attempt")
         return self
 
 
@@ -122,9 +146,13 @@ class OcrObservation(FrozenModel):
     status: Literal["READ","EMPTY","UNREADABLE","FAILED"]
     raw_text: ShortText | None
     error: SafeError | None
+    input_sha256: Sha256 | None = None
+    detected_regions: tuple[RegionRef,...] = Field(default=(),max_length=256)
 
     @model_validator(mode="after")
     def reading_consistency(self) -> Self:
+        if any(r.page!=self.region.page or r.space!=self.region.space or not self.region.bbox.contains(r.bbox) for r in self.detected_regions):
+            raise ValueError('Detected regions must stay inside the bound source item')
         if self.attempt.source_revision!=self.region.page.source.revision_id:
             raise ValueError("Observation source revision mismatch")
         if self.ancestry.cache_parent_reading_id is None:
@@ -164,6 +192,114 @@ class OcrAdapter(Protocol):
         ...
 
 
+class OcrInstalledFile(FrozenModel):
+    relative_path: ShortText
+    sha256: Sha256
+    byte_length: PositiveInt
+    artifact_id: ArtifactId | None
+
+
+class OcrInstallation(FrozenModel):
+    installation_id: IdText
+    registry_sha256: Sha256
+    engine_id: EngineId
+    adapter: Literal["paddle_mobile","tesseract"]
+    packages: dict[IdText,Annotated[str,Field(min_length=1,max_length=128,pattern=r'^[A-Za-z0-9][A-Za-z0-9.!+_-]*$')]] = Field(min_length=1,max_length=32)
+    files: tuple[OcrInstalledFile,...] = Field(min_length=1,max_length=128)
+    runtime_version: ShortText
+    tesseract_psm: Literal[6,7,10,13] | None = None
+
+    @model_validator(mode="after")
+    def unique_files(self) -> Self:
+        if self.adapter!='tesseract' and self.tesseract_psm is not None:raise ValueError('Tesseract mode cannot configure another adapter')
+        if len({f.relative_path for f in self.files})!=len(self.files):raise ValueError("Duplicate installed file")
+        return self
+
+
+class OcrDispatch(FrozenModel):
+    protocol: Literal["ocr-0.1"] = "ocr-0.1"
+    task: OcrTask
+    lease: LeaseRef
+    execution: ExecutionContext
+    parent_job_id: IdText
+    installation_id: IdText | None
+    registry_sha256: Sha256
+    purpose: Literal["controlled_synthetic"] = "controlled_synthetic"
+
+    @model_validator(mode="after")
+    def dispatch_binding(self) -> Self:
+        if self.task.parent_attempt is None or any(i.input_raster is None for i in self.task.items):
+            raise ValueError("M2 dispatch requires committed parent lineage and raster inputs")
+        require_attempt(self.task.attempt,self.lease.attempt)
+        if self.task.source.tenant_id!=self.execution.tenant_id:raise ValueError("Cross-tenant OCR dispatch")
+        self.execution.deadline.require_child(self.task.deadline)
+        self.lease.expiry.require_child(self.task.deadline)
+        return self
+
+
+class OcrInspectionDispatch(OcrDispatch):
+    """Internal worker input for a public technical observation."""
+
+    purpose: Literal["public_dev_inspection"] = "public_dev_inspection"
+
+    @model_validator(mode="after")
+    def public_context(self) -> Self:
+        if self.execution.source_tier!="public" or self.execution.semantic_policy.root!="public-native-development":
+            raise ValueError("Public OCR inspection requires a public technical context")
+        return self
+
+
+class OcrAdmissionDispatch(OcrDispatch):
+    """Fresh OCR bound to a committed As-Reported native window."""
+
+    purpose: Literal["as_reported_admission"] = "as_reported_admission"
+    crop_boxes: dict[IdText, Box] = Field(default_factory=dict,max_length=32)
+    row_items: tuple[IdText,...] = Field(default=(),max_length=32)
+    symbol_item: ItemId | None = Field(default=None, exclude_if=lambda item: item is None)
+
+    @model_validator(mode="after")
+    def admission_context(self) -> Self:
+        if (self.execution.source_tier!="public" or self.execution.semantic_policy.root!="public-development-as-reported-b01-v1"
+                or self.installation_id is None or self.task.kind!="cell"
+                or any(i.input_variant!="raw" for i in self.task.items)):
+            raise ValueError("OCR admission needs an authorized cell dispatch")
+        items={item.item_id.root:item for item in self.task.items}
+        if self.symbol_item is not None and (self.symbol_item.root not in items
+                or self.symbol_item.root in self.row_items or self.task.engine_id.root!="tesseract-vie-eng"
+                or items[self.symbol_item.root].role!="amount" or items[self.symbol_item.root].printed_code!="20"
+                or items[self.symbol_item.root].region.bbox!=self.crop_boxes.get(
+                    self.symbol_item.root,items[self.symbol_item.root].region.bbox)):
+            raise ValueError("Symbol capture requires one exact gross-profit cell")
+        if (set(self.crop_boxes)-set(items) or not set(self.row_items)<=set(self.crop_boxes)
+                or len(set(self.row_items))!=len(self.row_items)
+                or self.row_items and self.task.engine_id.root!="tesseract-vie-eng"
+                or any(not bounds.contains(items[key].region.bbox) or
+                       not items[key].input_raster.source_coverage.contains(bounds) for key,bounds in self.crop_boxes.items())):
+            raise ValueError("Recovery crop must preserve the exact logical cell")
+        return self
+
+
+class OcrWorkerResponse(FrozenModel):
+    protocol: Literal["ocr-0.1"] = "ocr-0.1"
+    attempt: AttemptRef
+    dispatch_sha256: Sha256
+    status: Literal["OK","UNAVAILABLE","FAILED"]
+    result: OcrBatchResult | None
+    error_code: IdText | None
+    inference_executed: bool
+    profile: dict[IdText,float] = Field(default_factory=dict,max_length=24)
+
+    @model_validator(mode="after")
+    def response_binding(self) -> Self:
+        if (self.status=="OK")!=(self.result is not None):raise ValueError("OCR response outcome mismatch")
+        if self.result is not None:
+            require_attempt(self.attempt,self.result.attempt)
+            if not self.inference_executed or self.error_code is not None:raise ValueError("Readings require actual inference")
+        elif self.error_code is None:raise ValueError("Unavailable/failed response needs reason")
+        if self.status=="UNAVAILABLE" and self.inference_executed:raise ValueError("Unavailable engine cannot claim inference")
+        return self
+
+
 def validate_batch_result(task: OcrTask, result: OcrBatchResult) -> None:
     require_attempt(task.attempt,result.attempt)
     if task.task_id!=result.task_id:
@@ -175,6 +311,9 @@ def validate_batch_result(task: OcrTask, result: OcrBatchResult) -> None:
         require_attempt(task.attempt,reading.attempt)
         if reading.region!=expected[reading.item_id].region or reading.engine_id!=task.engine_id:
             raise ContractError("BATCH_SOURCE_MISMATCH")
+        image=expected[reading.item_id].input_raster
+        if image is not None and reading.input_sha256!=image.sha256:
+            raise ContractError("OBSERVATION_INPUT_MISMATCH")
 
 
 def lineage_relation(a: ReadingAncestry, b: ReadingAncestry,

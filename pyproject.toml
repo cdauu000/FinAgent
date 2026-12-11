@@ -34,7 +34,7 @@ cache_dir = "cache/pytest"
 [tool.coverage.run]
 branch = true
 source = ["finagent"]
-data_file = "artifacts/native/.coverage"
+data_file = "artifacts/ocr/.coverage"
 
 [tool.coverage.report]
 show_missing = true

@@ -1,0 +1,292 @@
+"""Versioned synthetic layout. The declarative rows and signed sums have no real-use authority."""
+from datetime import date
+import hashlib
+import json
+import re
+
+from .contracts.base import ContractError
+from .contracts.context import BindingEvidence, ContextBinding, EvidenceRef, FlowPeriod, SourcePrecision, StockPeriod
+from .contracts.native import LocaleProfile
+from .contracts.numeric import parse_integer, parse_decimal
+from .contracts.ocr import EvidenceSupportSet, OcrCandidate
+from .native_numbers import normalize
+
+POLICY = "synthetic-m3-v1"
+TEMPLATE = "synthetic-statements-1.0"
+LAYOUT = {"id":TEMPLATE, "authority":"CONTROLLED_SYNTHETIC_DEVELOPMENT", "policy":POLICY,
+          "currency":"VND","basis":"book","precision":"exact","scope":("consolidated","separate"),
+          "repeated_headers":"same-labels-and-column-origins",
+          "period_kind":{"B01":"stock","B02":"flow","B03":"flow","TM14":"flow"}}
+# label -> printed code, semantic role. None permits a row without a code.
+ROWS = {
+    "B01": {"CurrentAssets": ("100", "detail"), "FixedAssets": ("200", "detail"),
+            "Assets": ("280", "total"), "Debt": ("300", "detail"), "Equity": ("400", "detail"),
+            "Capital": ("440", "total"), "Cash": ("110", "closing"), "PeriodProfit": ("420b", "movement")},
+    "B02": {"Sales": ("01", "detail"), "Returns": ("02", "detail"), "Revenue": ("10", "total"),
+            "Cost": ("11", "detail"), "Gross": ("20", "total"), "NetProfit": ("60", "total"),
+            "InterestMemo": ("24", "memo"), "InterestDetail": ("24", "memo"), "OtherMemo": (None, "memo"),
+            "FinancialIncome": ("22","detail"), "FinancialCost": ("23","detail"), "Selling": ("25","detail"),
+            "Administration": ("26","detail"), "OperatingProfit": ("30","total"), "OtherIncome": ("31","detail"),
+            "OtherCost": ("32","detail"), "OtherProfit": ("40","total"), "Pretax": ("50","total"),
+            "CurrentTax": ("51","detail"), "DeferredTax": ("52","detail")},
+    "B03": {"Operating": ("20", "movement"), "Investing": ("30", "movement"),
+            "Financing": ("40", "movement"), "NetCash": ("50", "total"), "OpeningCash": ("60", "opening"),
+            "Exchange": ("61", "movement"), "ClosingCash": ("70", "closing")},
+    "TM14": {"NoteProfit": (None, "movement")},
+}
+# An equation has a scope, target and ordered signed terms. No user expressions.
+EQUATIONS = (
+    ("B003.assets", "B01", "Assets", ((1,"CurrentAssets"), (1,"FixedAssets"))),
+    ("B003.capital", "B01", "Capital", ((1,"Debt"), (1,"Equity"))),
+    ("B003.balance", "B01", "Assets", ((1,"Capital"),)),
+    ("B004.revenue", "B02", "Revenue", ((1,"Sales"), (-1,"Returns"))),
+    ("B004.gross", "B02", "Gross", ((1,"Revenue"), (-1,"Cost"))),
+    ("B005.operating","B02","OperatingProfit",((1,"Gross"),(1,"FinancialIncome"),(-1,"FinancialCost"),(-1,"Selling"),(-1,"Administration"))),
+    ("B006.other","B02","OtherProfit",((1,"OtherIncome"),(-1,"OtherCost"))),
+    ("B006.pretax","B02","Pretax",((1,"OperatingProfit"),(1,"OtherProfit"))),
+    ("B006.net","B02","NetProfit",((1,"Pretax"),(-1,"CurrentTax"),(-1,"DeferredTax"))),
+    ("B008.net", "B03", "NetCash", ((1,"Operating"), (1,"Investing"), (1,"Financing"))),
+    ("B008.close", "B03", "ClosingCash", ((1,"NetCash"), (1,"OpeningCash"), (1,"Exchange"))),
+)
+COLUMNS = ("Current", "Comparative")
+META = ("Statement", "Entity", "Scope", "Currency", "Unit", "Precision", "Basis", *COLUMNS)
+MOVEMENT_HEADERS = tuple("Movement"+col for col in COLUMNS)
+
+
+def validate_rules(rules):
+    edges = {}
+    seen = set()
+    if not isinstance(rules,(list,tuple)) or not 1<=len(rules)<=64:
+        raise ContractError("RULE_LIMIT")
+    for rule in rules:
+        if not isinstance(rule,(list,tuple)) or len(rule)!=4:
+            raise ContractError("INVALID_RULE")
+        name,scope,target,terms=rule
+        if (not all(type(v) is str for v in (name,scope,target)) or not re.fullmatch("[A-Za-z][A-Za-z0-9_.]{0,63}",name)
+                or name in seen or scope not in ROWS or target not in ROWS[scope] or not isinstance(terms,(tuple,list))
+                or not 1<=len(terms)<=16 or any(not isinstance(t,(tuple,list)) or len(t)!=2 or type(t[0]) is not int
+                or t[0] not in (-1,1) or type(t[1]) is not str or t[1] not in ROWS[scope] for t in terms)
+                or len({ref for _,ref in terms})!=len(terms)):
+            raise ContractError("INVALID_RULE")
+        seen.add(name)
+        edges.setdefault((scope,target),set()).update((scope,r) for _,r in terms)
+    complete=set()
+    def visit(node, path):
+        if node in path:
+            raise ContractError("RULE_CYCLE")
+        if node in complete:
+            return
+        for child in edges.get(node, ()):
+            visit(child, path | {node})
+        complete.add(node)
+    for node in edges:
+        visit(node, set())
+
+
+def fingerprint(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",",":")).encode()).hexdigest()
+
+
+def period(statement, raw):
+    if LAYOUT["period_kind"][statement]=="stock":
+        end = date.fromisoformat(raw)
+        return StockPeriod(as_of=end, fiscal_year=end.year)
+    first, last = map(date.fromisoformat, raw.split("/"))
+    return FlowPeriod(start=first, end=last, fiscal_year=last.year, period_type="other")
+
+
+def map_pages(result, profile, *, hybrid_slots=None, hybrid_native=False, native_targets=None,
+              checkpoint_b01=False):
+    """Resolve only printed synthetic layouts. Every page repeats its context."""
+    observations, candidates, issues = [], [], []
+    if sum(len(p.words) for p in result.pages)>4096:
+        raise ContractError("SYNTHETIC_TEMPLATE_WORD_LIMIT")
+    for page in result.pages:
+        if note_evidence(page):
+            continue
+        words_by_glyph = {g:w for w in page.words for g in w.glyph_ids}
+        glyphs = {g.glyph_id:g for g in page.glyphs}
+        rows = []
+        for line in page.lines:
+            words = {words_by_glyph[g].span_id:words_by_glyph[g] for g in line.glyph_ids if g in words_by_glyph}
+            rows.append(sorted(words.values(),key=lambda w:w.region.bbox.x0))
+        metadata, headers, body = {}, [], []
+        malformed_header=False
+        for words in rows:
+            if not words:
+                continue
+            key = words[0].raw_text
+            if key in (*META,*MOVEMENT_HEADERS):
+                if len(words)!=2:
+                    malformed_header=True
+                metadata.setdefault(key,[]).extend(words[1:] if len(words)==2 else words)
+            elif key=="Code":
+                headers.append(words)
+            else:
+                body.append(words)
+        statement = metadata.get("Statement",[])
+        scope = statement[0].raw_text if len(statement)==1 else "UNKNOWN"
+        def problem(code):
+            issues.append({"reason":code,"scope":scope,"page":page.geometry.page.page_id.root,
+                           "binding_state":"CONFLICTING" if any(len(v)>1 for v in metadata.values()) else
+                           "AMBIGUOUS" if code in ("AMBIGUOUS_ROW","UNSUPPORTED_LAYOUT_OR_CONTEXT") else "UNKNOWN",
+                           "header_refs":[w.model_dump(mode="json") for group in metadata.values() for w in group]})
+        if malformed_header or scope not in ROWS or any(len(metadata.get(k,()))!=1 for k in META) or any(len(v)!=1 for v in metadata.values()):
+            problem("MISSING_OR_CONFLICTING_HEADER")
+            continue
+        fields = {k:v[0] for k,v in metadata.items()}
+        m = {k:v.raw_text for k,v in fields.items()}
+        hybrid = (hybrid_slots is not None and page.route.route=="HYBRID"
+                  and scope==("B01" if checkpoint_b01 else "B02")
+                  and m["Scope"]=="separate" and m["Unit"]=="1")
+        # Repeated captions are admissible only when they prove the same column assignment.
+        header_valid=bool(headers) and all(
+            [w.raw_text for w in header]==["Code","Label",*COLUMNS]
+            and [w.region.bbox.x0 for w in header]==[w.region.bbox.x0 for w in headers[0]]
+            for header in headers)
+        if ((page.route.route!="NATIVE" and not hybrid) or not header_valid
+                or m["Scope"] not in LAYOUT["scope"] or m["Currency"]!=LAYOUT["currency"]
+                or m["Precision"]!=LAYOUT["precision"] or m["Basis"]!=LAYOUT["basis"] or not re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,63}",m["Entity"])
+                or not re.fullmatch("1(?:0{1,12})?",m["Unit"])):
+            problem("UNSUPPORTED_LAYOUT_OR_CONTEXT")
+            continue
+        try:
+            multiplier = parse_decimal(m["Unit"],profile)
+            periods = {col:period(scope,m[col]) for col in COLUMNS}
+            ends = [getattr(t,"as_of",None) or t.end for t in periods.values()]
+            if ends[0]<=ends[1]:
+                raise ValueError("columns")
+        except ValueError:
+            problem("PERIOD_OR_UNIT_INVALID")
+            continue
+        anchors = headers[0]
+        for row in body:
+            cells = {}
+            for w in row:
+                col = min(anchors,key=lambda h:abs(h.region.bbox.x0-w.region.bbox.x0))
+                # Synthetic template aligns left edges within one glyph height.
+                if abs(col.region.bbox.x0-w.region.bbox.x0)>col.region.bbox.height or col.raw_text in cells:
+                    problem("AMBIGUOUS_ROW")
+                    cells.clear()
+                    break
+                cells[col.raw_text]=w
+            label = cells.get("Label")
+            if label is None or label.raw_text not in ROWS[scope]:
+                problem("UNKNOWN_ROW")
+                continue
+            concept = label.raw_text
+            code,role = ROWS[scope][concept]
+            if (cells["Code"].raw_text if "Code" in cells else None)!=code:
+                problem("CONFLICTING_PRINTED_CODE")
+                continue
+            ocr_slot=hybrid and concept==("Debt" if checkpoint_b01 else "Gross") and set(cells)=={"Code","Label"}
+            if hybrid and not ocr_slot and (not hybrid_native
+                    or not checkpoint_b01 and concept not in {"Sales","Returns","Revenue","Cost"}):
+                continue
+            for col in COLUMNS:
+                word = cells.get(col)
+                if word is None and not ocr_slot:
+                    issues.append({"reason":"MISSING_CELL","scope":scope,"concept":concept,"column":col})
+                    continue
+                def ref(w):
+                    return EvidenceRef(evidence_id=w.span_id, region=w.region, kind="native_observation")
+                required = list(fields.values())+[w for header in headers for w in header]+list(cells.values())
+                if len(candidates)>=512:
+                    raise ContractError("SYNTHETIC_TEMPLATE_CELL_LIMIT")
+                clean = not page.raster.clipped and all(not w.hidden and not w.administrative and page.raster.source_coverage.contains(w.region.bbox)
+                            and "".join(glyphs[g].raw_text for g in w.glyph_ids if g in glyphs)==w.raw_text
+                            and all(g in glyphs and glyphs[g].bbox and w.region.bbox.contains(glyphs[g].bbox)
+                                    and glyphs[g].font_name and not glyphs[g].hidden
+                                    and not glyphs[g].administrative for g in w.glyph_ids) for w in required)
+                if clean and hybrid:
+                    clean = all(not (w.region.bbox.x0 < image.bbox.x1 and image.bbox.x0 < w.region.bbox.x1
+                                     and w.region.bbox.y0 < image.bbox.y1 and image.bbox.y0 < w.region.bbox.y1)
+                                for w in required for image in page.images)
+                cell_period=periods[col]
+                period_word=fields[col]
+                if concept=="PeriodProfit":
+                    period_word=fields.get("Movement"+col)
+                    try:
+                        if period_word is None:
+                            raise ValueError
+                        movement=period("TM14",period_word.raw_text)
+                        if movement.end!=cell_period.as_of:
+                            raise ValueError
+                    except ValueError:
+                        if native_targets is None:
+                            observations.append(word.model_dump(mode="json"))
+                        issues.append(dict(scope=scope,concept=concept,column=col,reason="MISSING_CELL",
+                                           binding_state="UNKNOWN",observation=word.span_id))
+                        continue
+                    cell_period=movement
+                if native_targets is not None and (m["Entity"],m["Scope"],concept,cell_period) not in native_targets:
+                    continue
+                if word is not None:
+                    observations.append(word.model_dump(mode="json"))
+                field_words = {"concept":label,"period":period_word,"scope":fields["Scope"],"measure":label,
+                               "currency":fields["Currency"],"unit_multiplier":fields["Unit"],"precision":fields["Precision"],
+                               "basis":fields["Basis"],"row_role":label,"column_role":anchors[2+COLUMNS.index(col)]}
+                if ocr_slot:
+                    field_words.update(header_path=fields["Statement"])
+                ev = tuple(BindingEvidence(field=k,level="row" if v==label else "header", evidence=ref(v),
+                                           asserted_value=v.raw_text,disposition="supports") for k,v in field_words.items())
+                if ocr_slot:
+                    ev += (BindingEvidence(field="concept",level="row",evidence=ref(cells["Code"]),
+                                            asserted_value=code,disposition="supports"),)
+                binding = ContextBinding(source=result.source,document_id=result.source.document_id,statement_id=scope,
+                    table_id="table-"+scope,subtable_id="amounts",header_path=("amounts",col),row_id=label.span_id,column_id=col,
+                    row_role=role,column_role="value",concept=concept,period=cell_period,scope=m["Scope"],measure="amount",
+                    currency=m["Currency"],unit_multiplier=multiplier,precision=SourcePrecision(kind="exact",display_increment="0",
+                    evidence_refs=(fields["Precision"].span_id,)),basis=m["Basis"],state="RESOLVED",ambiguities=(),evidence=ev)
+                if ocr_slot:
+                    if clean:
+                        anchor = anchors[2+COLUMNS.index(col)]
+                        other = anchors[2+COLUMNS.index(COLUMNS[1-COLUMNS.index(col)])]
+                        y = (label.region.bbox.y0+label.region.bbox.y1)/2
+                        for image in page.images:
+                            box=image.bbox
+                            if (abs(box.x0-anchor.region.bbox.x0)<=anchor.region.bbox.height
+                                    and box.y0<y<box.y1 and not box.x0<=other.region.bbox.x0<=box.x1
+                                    and page.raster.source_coverage.contains(box)
+                                    and sum(any(box.y0<w.region.bbox.y0<box.y1 for w in line) for line in body)==1):
+                                key=(page.geometry.page,box)
+                                hybrid_slots.setdefault(key,[]).append((binding,image.occurrence_id))
+                    continue
+                token=normalize(word.raw_text,role="amount",locale=LocaleProfile(locale="vi-VN"),profile=profile)
+                value=None
+                if token.status=="NUMERIC":
+                    try:
+                        value=parse_integer(str(int(token.number.value.value)*int(m["Unit"])),profile).value
+                    except ContractError:
+                        pass
+                support=None
+                if token.number:
+                    candidate=OcrCandidate(candidate_id=word.span_id,region=word.region,binding=binding,
+                        numeric_profile=profile.profile_id,number=token.number,reading_ids=())
+                    support=EvidenceSupportSet(candidate=candidate,path="native",supports=(),native_evidence=(ref(word),),human_evidence=None)
+                candidates.append(dict(id=word.span_id,statement=scope,concept=concept,column=col,code=code,
+                    entity=m["Entity"],entity_ref=ref(fields["Entity"]).model_dump(mode="json"),context=binding.model_dump(mode="json"),
+                    token=token.model_dump(mode="json"),support=support.model_dump(mode="json") if support else None,
+                    scaled=value,clean=bool(clean)))
+    return observations,candidates,issues
+
+
+def note_evidence(page):
+    """One declared B09 text layout, with no numeric assertion or derived value."""
+    if page.route.route!="NATIVE" or page.raster.clipped:
+        return []
+    lines=[line for line in page.lines if line.raw_text.strip()]
+    if len(lines)!=2 or lines[0].raw_text.strip()!="Note B09":
+        return []
+    heading,body=lines
+    glyphs={g.glyph_id:g for g in page.glyphs}
+    if not body.raw_text.startswith("Narrative ") or any(c.isnumeric() for c in body.raw_text):
+        return []
+    for line in (heading,body):
+        if (line.hidden or line.administrative or not page.raster.source_coverage.contains(line.region.bbox)
+                or not all(g in glyphs and glyphs[g].bbox is not None and glyphs[g].font_name
+                           and not glyphs[g].hidden and not glyphs[g].administrative
+                           and line.region.bbox.contains(glyphs[g].bbox) for g in line.glyph_ids)):
+            return []
+    return [{"id":body.span_id,"text":body.raw_text,"statement":"B09","kind":"NARRATIVE_OBSERVATION",
+             "region":body.region.model_dump(mode="json")}]

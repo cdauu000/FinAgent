@@ -89,13 +89,23 @@ class RegistryBundle(FrozenModel):
                 return profile
         raise ContractError("MISSING_PROFILE_REFERENCE")
 
+    def engine_artifacts(self,engine_id: str) -> tuple[ArtifactSpec,...]:
+        """Exact transitive artifact closure; parent rights cannot disappear."""
+        by_id={a.artifact_id:a for a in self.artifacts};selected=set()
+        def visit(key):
+            if key in selected:return
+            selected.add(key)
+            for parent in by_id[key].parent_artifacts:visit(parent)
+        for key in self.engine(engine_id).artifact_ids:visit(key)
+        return tuple(a for a in self.artifacts if a.artifact_id in selected)
+
     def require_engine_ready(self, engine_id: str, *, verifier: QualificationVerifier | None,
                              host_os: str | None = None, architecture: str | None = None) -> EngineSpec:
         engine=self.engine(engine_id)
         if engine.status!="qualified" or verifier is None:
             raise ContractError("UNQUALIFIED")
         backend=next(b for b in self.backends if b.backend_id==engine.backend_id)
-        artifacts=tuple(a for a in self.artifacts if a.artifact_id in engine.artifact_ids)
+        artifacts=self.engine_artifacts(engine_id)
         if host_os!=backend.os or architecture!=backend.architecture:
             raise ContractError("UNQUALIFIED_PLATFORM")
         if any(a.rights_status!="REVIEWED_SCOPE" for a in artifacts):

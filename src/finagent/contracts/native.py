@@ -1,6 +1,7 @@
 """M1 transport contracts. Observations/candidates never constitute financial admission."""
 from __future__ import annotations
 
+from hashlib import sha256
 from typing import Annotated, Literal, Self
 from pydantic import Field, model_validator
 
@@ -188,9 +189,13 @@ class NativeResult(FrozenModel):
     financial_admission: Literal[False] = False
     profile: dict[IdText,Annotated[float,Field(ge=0,allow_inf_nan=False)]] = Field(max_length=32)
 
+    @property
+    def first_page_index(self):
+        return 0
+
     @model_validator(mode="after")
     def provenance_bindings(self) -> Self:
-        for index,p in enumerate(self.pages):
+        for index,p in enumerate(self.pages,self.first_page_index):
             page=p.geometry.page
             if (page.source!=self.source or page.physical_index!=index or p.raster.page!=page or p.route.page!=page or
                     p.raster.source_space!=p.source_space.space_id or p.raster.source_coverage!=p.geometry.crop_box):
@@ -207,12 +212,36 @@ class NativeResult(FrozenModel):
         return self
 
 
+class NativeWindow(FrozenModel):
+    start: NonNegativeInt
+    count: Annotated[int,Field(strict=True,ge=1,le=32)]
+
+    def resource(self,source):
+        pin=sha256((source.model_dump_json()+self.model_dump_json()).encode()).hexdigest()
+        return "native-window-"+pin
+
+
+class NativeWindowResult(NativeResult):
+    window: NativeWindow
+    source_page_count: PositiveInt
+
+    @property
+    def first_page_index(self):
+        return self.window.start
+
+    @model_validator(mode="after")
+    def matches_window(self):
+        if len(self.pages)!=self.window.count or self.first_page_index+self.window.count>self.source_page_count:
+            raise ValueError("Native result does not match requested window")
+        return self
+
+
 class JobRecord(FrozenModel):
     job_id: IdText
     source: SourceRef
     request_hash: Sha256
     revision: PositiveInt
-    stage: Literal["INGESTED","NATIVE"]
+    stage: Literal["INGESTED","NATIVE","OCR"]
     state: Literal["QUEUED","RUNNING","COMPLETED","PARTIAL","FAILED","CANCELLED"]
     attempt: AttemptRef | None
     error_code: IdText | None = None
@@ -252,3 +281,17 @@ class WorkerResponse(FrozenModel):
         if (self.status=="OK")!=(self.result is not None) or (self.status=="FAILED")!=(self.error_code is not None):
             raise ValueError("Worker outcome mismatch")
         return self
+
+
+class NativeWindowRequest(WorkerRequest):
+    window: NativeWindow
+
+    @model_validator(mode="after")
+    def matches_budget(self):
+        if self.window.count>min(self.limits.max_pages,self.budget.max_batch_items):
+            raise ValueError("Native window exceeds authorized page budget")
+        return self
+
+
+class NativeWindowResponse(WorkerResponse):
+    result: NativeWindowResult | None

@@ -1,0 +1,167 @@
+{
+  "bundle": {
+    "schema_version": "0.1.0",
+    "bundle_id": "m2-ocr-candidates",
+    "version": "0.1.0",
+    "numeric_profiles": [
+      {
+        "profile_id": "synthetic-numeric-v1",
+        "version": "0.1.0",
+        "purpose": "synthetic",
+        "max_integer_digits": 24,
+        "precision": 28,
+        "max_scale": 8,
+        "max_abs": "999999999999999999999999",
+        "max_token_chars": 128,
+        "division_scale": 6,
+        "calculation_rounding": "HALF_EVEN",
+        "display_scale": 2,
+        "display_rounding": "HALF_UP"
+      }
+    ],
+    "backends": [
+      {
+        "backend_id": "paddle-cpu",
+        "version": "3.2.2",
+        "device": "cpu",
+        "os": "win32",
+        "architecture": "AMD64"
+      },
+      {
+        "backend_id": "tesserocr-cpu-candidate",
+        "version": "2.13.0",
+        "device": "cpu",
+        "os": "win32",
+        "architecture": "AMD64"
+      }
+    ],
+    "artifacts": [
+      {
+        "artifact_id": "paddle-det",
+        "component": "detector",
+        "sha256": "afa1820cb16c1fd0dad589d0f8b389139061c1ef6d68019685fd07be997dda5b",
+        "architecture": "PP-OCRv5-mobile-det",
+        "version": "5.0.0",
+        "lineage_roots": [
+          "afa1820cb16c1fd0dad589d0f8b389139061c1ef6d68019685fd07be997dda5b"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "hf-det-0d63e78e"
+      },
+      {
+        "artifact_id": "paddle-latin-rec",
+        "component": "recognizer",
+        "sha256": "53cdc8b481a7394bb108f96d0fb3432b0a8f392e22c7d18f06dbb2d42b8b25f9",
+        "architecture": "latin-PP-OCRv5-mobile-rec",
+        "version": "5.0.0",
+        "lineage_roots": [
+          "53cdc8b481a7394bb108f96d0fb3432b0a8f392e22c7d18f06dbb2d42b8b25f9"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "hf-rec-ab2cd5cc"
+      },
+      {
+        "artifact_id": "tess-eng",
+        "component": "recognizer",
+        "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+        "architecture": "tesseract-LSTM-fast-eng",
+        "version": "4.0.0",
+        "lineage_roots": [
+          "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "git-tessdata-87416418"
+      },
+      {
+        "artifact_id": "tess-vie",
+        "component": "recognizer",
+        "sha256": "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1",
+        "architecture": "tesseract-LSTM-fast-vie",
+        "version": "4.0.0",
+        "lineage_roots": [
+          "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "git-tessdata-87416418"
+      },
+      {
+        "artifact_id": "tess-combined",
+        "component": "recognizer",
+        "sha256": "a20be8bb326773a5ca946f1562fcc5e0295ef0e11333dbbd9a73fc687622f4ea",
+        "architecture": "tesseract-combined-manifest",
+        "version": "0.1.0",
+        "lineage_roots": [
+          "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+          "79df64caf7bcfb2a27df5042ecb6121e196eada34da774956995747636d5bfa1"
+        ],
+        "parent_artifacts": [
+          "tess-eng",
+          "tess-vie"
+        ],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "local-tessdata-composite"
+      },
+      {
+        "artifact_id": "paddle-latin-dictionary",
+        "component": "dictionary",
+        "sha256": "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84",
+        "architecture": "CTC-character-dict-container",
+        "version": "5.0.0",
+        "lineage_roots": [
+          "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84"
+        ],
+        "parent_artifacts": [],
+        "ancestry_state": "known",
+        "license_ref": "declared-apache2-dictionary-scope-pending",
+        "rights_status": "UNREVIEWED",
+        "source_ref": "hf-rec-ab2cd5cc-inference-yml"
+      }
+    ],
+    "engines": [
+      {
+        "engine_id": "paddle-mobile",
+        "version": "3.3.2",
+        "backend_id": "paddle-cpu",
+        "artifact_ids": [
+          "paddle-det",
+          "paddle-latin-rec",
+          "paddle-latin-dictionary"
+        ],
+        "capabilities": [
+          "detect",
+          "recognize"
+        ],
+        "status": "candidate",
+        "qualification_ref": null
+      },
+      {
+        "engine_id": "tesseract-vie-eng",
+        "version": "2.13.0",
+        "backend_id": "tesserocr-cpu-candidate",
+        "artifact_ids": [
+          "tess-combined"
+        ],
+        "capabilities": [
+          "recognize"
+        ],
+        "status": "candidate",
+        "qualification_ref": null
+      }
+    ]
+  },
+  "content_sha256": "af78a66f78304013523fce5f928e8baf53940a3bf443dc80f53008aafeb5f5c1"
+}
