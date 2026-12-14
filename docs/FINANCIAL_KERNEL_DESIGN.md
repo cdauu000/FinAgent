@@ -209,6 +209,12 @@ VERIFIED chỉ khi mọi applicable mandatory BLOCK trong **declared publication
 
 ### F.7 Financial policy gates và Assessment readiness
 
+M4 thực thi catalog §23.3 dưới policy synthetic. Kernel dùng manifest pin, version công thức, miền numeric được ghim và bằng chứng từng input. F1/F3/F5/F7 vẫn chờ chốt policy. Assessment trả `POLICY_UNAPPROVED` với score/grade/caps/aggregation rỗng. [Kết quả kiểm chứng M4](../artifacts/m4/M4_IMPLEMENTATION_REPORT.md)
+
+**Cập nhật thực thi F.6 trong M3 synthetic (28/11/2026).** Các case đã chạy, template/rule subset, synthetic-human grant và hạn chế nguồn thật được ghi trong [hồ sơ M3](../artifacts/m3/M3_IMPLEMENTATION_REPORT.md). Đánh giá trên mẫu kế toán thực và grading calibration vẫn chờ expert/owner.
+
+**As-Reported B01 v1.0.** F.6 yêu cầu đủ sáu ô quan sát được trong đúng một kỳ đã cấp quyền, hai checkpoint OCR đã commit, literal trùng khớp với lineage độc lập và exact VAS template/rule/numeric/definition pins. B003 đối soát đúng `270=100+200`, `440=300+400` và `270=440` trên số in với tolerance 0. `300` là tổng nợ phải trả trong công thức `debt_ratio`. Snapshot, phép tính và receipt ghi basis theo báo cáo cùng uncertainty trước khi trình bày. Lượt có giá trị xung đột, thiếu toán hạng hoặc tổng sai dừng trước publication. [Consumer F.6](../src/finagent/financial_validation.py) · [Kiểm thử](../tests/test_as_reported.py)
+
 15 IDs ở §23.3 là design catalog; trước M4 mỗi executable definition phải có concept selectors/template authority, variant ID/version, period/scope/beneficial-interest basis, units, completeness/missing/zero/negative-denominator semantics, rounding/profile, applicability và independent checked oracle. Chưa chốt definition → chỉ disable definition/variant đó, không chặn foundation. F1/F3 ROA basis, F5 numerator/denominator leverage và F7 issuance/treasury/split/bonus/roll-forward rules chưa approved → component UNAVAILABLE/POLICY_UNAPPROVED với reason; không giả 0 hoặc dùng core ROA default làm policy Piotroski. Label policy riêng chưa approved → label=null.
 
 Assessment có hai readiness độc lập: structural pack hợp lệ và scoring policy được duyệt. Generic pack structural tồn tại không cho phép phát grade; không phụ thuộc ngược từ Kernel/Trend/Agent sang Assessment. Khi policy chưa approved, trả POLICY_UNAPPROVED với ratio evidence nếu được yêu cầu, score/grade/caps/aggregation=null. Không tính ngầm score nội bộ rồi ẩn grade.

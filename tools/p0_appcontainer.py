@@ -155,6 +155,22 @@ def profile(name,run,report,*,intent="P0_PROFILE_INTENT.json"):
         winapi(advapi,"FreeSid",c.c_void_p,c.c_void_p)(pointer)
 
 
+def profile_preflight(run,report):
+    """Check the current-user profile API before staging payload or runtime bytes."""
+    started=time.perf_counter()
+    evidence=report["profile_preflight"]={"status":"PROFILE_UNAVAILABLE"}
+    try:
+        with profile(f"FinAgent.PublicDev.{run.name[-12:]}.preflight",run,evidence,
+                     intent="PREFLIGHT_PROFILE_INTENT.json"):
+            pass
+        if evidence.get("profile_delete_hresult")!="0x00000000" or evidence.get("profile_storage_removed") is not True:
+            evidence["status"]="PROFILE_CLEANUP_UNVERIFIED"
+            raise ContractError("APP_CONTAINER_PREFLIGHT_CLEANUP")
+        evidence["status"]="PROFILE_AVAILABLE"
+    finally:
+        evidence["wall_ms"]=(time.perf_counter()-started)*1000
+
+
 def profile_inventory(path, *, live=False):
     info={"path":str(path),"exists":path.exists(),"files":0,"bytes":0,"reparse_entries":0}
     if live:

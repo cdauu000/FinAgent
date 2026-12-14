@@ -284,8 +284,13 @@ def acquire(ctx,authority,parent,result,native,worker,registry,bound,broker,cata
     jobs=[]
     approved={cell.item_id:cell.literal_sha256 for cell in cells}
     pair=[]
-    for engine in ENGINES:
+    # In bounded activation runs, finish the cheaper verifier first. Paddle can
+    # use its existing cap with only the financial readback reserve outstanding.
+    ordered=tuple(reversed(ENGINES)) if verify_literals or symbol_item is not None else ENGINES
+    for index,engine in enumerate(ordered):
         cap,reserve,languages=(33000,21000,("eng",)) if engine==ENGINES[0] else (15000,6000,("vie","eng"))
+        if ordered!=ENGINES:
+            reserve=21000 if index==0 else 6000
         end=min(ctx.deadline.monotonic_ms-reserve,millis()+cap)
         if end<=millis():
             raise ContractError("VAS_B02_DEADLINE")
@@ -319,7 +324,11 @@ def acquire(ctx,authority,parent,result,native,worker,registry,bound,broker,cata
         if any(o.status!="READ" for o in response.result.observations):
             raise ContractError(next((o.error.code for o in response.result.observations if o.error),"VAS_B02_OCR_UNREADABLE"))
         authority.extra.add(("ocr-dispatch-"+sha,"ocr-consume"))
-        committed,readback,layout=coordinator.read_checkpoint(ctx,job.job_id,fresh=True,with_layout=True)
+        if dispatch.symbol_item is None:
+            committed,readback,layout=coordinator.read_checkpoint(ctx,job.job_id,fresh=True,with_layout=True)
+        else:
+            committed,readback,layout,symbols=coordinator.read_checkpoint(ctx,job.job_id,fresh=True,with_symbols=True)
+            record["symbol_sidecar_sha256"]=fingerprint(symbols)
         if verify_literals or ctx.authorizer_ref==CURRENT_AUTHORITY or symbol_item is not None:
             extracted=checkpoint_row_literals(committed,readback,layout)
             observations={}
@@ -383,6 +392,7 @@ def deliver(store,ctx,approval,parent,questions,report):
             raise ContractError("VAS_B02_PUBLICATION_ATOMICITY")
     body=store.read(ctx,ref)
     report.update(validation=store.inspect(ctx,ref)["rules"],atomic_publication=True,facts=len(body["facts"]))
+    report["outbox"]=dict(snapshot_sha256=ref.sha256,events=1,acknowledgments=1)
     if body.get("flow_policy")!=approval.flow_policy_evidence():
         raise ContractError("VAS_B02_RECEIPT_POLICY_PIN")
     report["flow_policy"]=body["flow_policy"]
@@ -476,15 +486,20 @@ def main(argv=None,*,activation=None):
             isolated_installation(model_root,model_roots[engine],installation,pin)
         with ExitStack() as stack:
             began=time.perf_counter()
-            lease=stack.enter_context(RuntimeLease(root))
-            stage=ac.stage(runtime,deadline=began+480,phase_ms={},lease=lease)
+            shared=getattr(activation,"shared_runtime",None)
+            if shared is None:
+                lease=stack.enter_context(RuntimeLease(root))
+                stage=ac.stage(runtime,deadline=began+480,phase_ms={},lease=lease)
+                runtime_pin=lease.seal((runtime,))
+                lease.files.clear()
+            else:
+                runtime,stage,lease,runtime_pin=shared
+                lease.require(runtime_pin)
             hashes={row["relative"]:row["sha256"] for row in stage["files"]}
             if any(hashes.get(name)!=sha for name,sha in RUNTIME_PINS.items()):
                 raise ContractError("VAS_B02_RUNTIME_PIN")
             if activation is not None:
                 activation.require_runtime(hashes)
-            runtime_pin=lease.seal((runtime,))
-            lease.files.clear()
             report.update(staging_ms=(time.perf_counter()-began)*1000,runtime_sha256=fingerprint(hashes),
                           runtime_pins=RUNTIME_PINS,sealed_runtime=runtime_pin)
             active=stack.enter_context(worker_profile(root,runtime,cat,native_work,run,"native",{}))
@@ -535,6 +550,9 @@ def main(argv=None,*,activation=None):
             store=FinancialStore(broker,service,FLOW_NUMERIC_PROFILE,coordinator=coordinator,
                 installations={i.installation_id:sha for i,sha in bound.values()},as_reported=approval,execution=ctx)
             agent,index,ref,selection,receipt=deliver(store,ctx,approval,parent,args.question,report)
+            seal_publication=getattr(activation,"seal_publication",None)
+            if seal_publication is not None:
+                seal_publication(store,ctx,ref,report)
             past=ctx.model_copy(update={"deadline":Deadline(clock_id="host-monotonic",monotonic_ms=1)})
             report["controls"]["expired"]=denied(lambda:agent.verifier.deliver(past,receipt.receipt,selection),"AS_REPORTED_AUTH_SCOPE")
             auth.active=False

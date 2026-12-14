@@ -27,6 +27,7 @@ WHEEL_PINS = {
 VNM = ("20261210T173833Z-f3275955904c45a2958339b8bcac64d2", "869df99b8332966f17340eef8bfd51f555c629bfd32a63f85d2e0f8f07c8fba3")
 SHAPE = (179936, 384)
 MAX_TOKENS = 192
+MAX_PASSAGES = 48
 
 
 def embed_worker(work, assets):
@@ -40,7 +41,7 @@ def embed_worker(work, assets):
     request_raw = read_bounded(work / "request.json", 1_000_000, expected_root=work)
     request = strict_json(request_raw, 1_000_000)
     docs, queries = request["documents"], request["queries"]
-    if (not 1 <= len(docs) <= 48 or not 1 <= len(queries) <= 8
+    if (not 1 <= len(docs) <= MAX_PASSAGES or not 1 <= len(queries) <= 8
             or any(type(s) is not str or not 0 < len(s) <= 8000 for s in (*docs, *queries))):
         raise ContractError("EMBEDDING_INPUT_LIMIT")
     for name, (size, pin) in MODEL_PINS.items():
@@ -96,17 +97,23 @@ def main():
     from finagent.evidence_retrieval import bm25, fuse_ranks
     from finagent.local_store import source_for
     from profile_fpt_narrative import PIN, PROFILE
-    from profile_narrative_topics import passages
+    from profile_narrative_topics import HPG_CASES, HPG_PIN, HPG_PROFILE, passages
     from profile_public_ocr import ROOT, load_source, worker_profile
     from profile_semantic_retrieval import CASES, stage_bundle
+    from finagent.table_structure import folded
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("asset_directory")
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--hpg-dev", action="store_true")
+    mode.add_argument("--dev-additions", action="store_true")
     args = parser.parse_args()
     asset_directory = safe_path(ROOT, args.asset_directory, must_exist=True).relative_to(ROOT)
     if len(asset_directory.parts)!=2 or asset_directory.parts[0]!="cache":
         raise ContractError("EMBEDDING_ASSET_SCOPE")
-    inputs = (("FPT", PROFILE, PIN, (18,19,20)), ("VNM", *VNM, (13,14)))
+    hpg=(("HPG", HPG_PROFILE, HPG_PIN, (9,)),)
+    existing=(("FPT", PROFILE, PIN, (18,19,20)), ("VNM", *VNM, (13,14)))
+    inputs=hpg if args.hpg_dev else (*hpg,*existing) if args.dev_additions else existing
     corpus = []
     for entity, run_id, pin, pages in inputs:
         path = ROOT / "artifacts/m7/runs" / run_id / "PUBLIC_OCR_PROFILE.json"
@@ -118,19 +125,32 @@ def main():
         if source_for(load_source(profile["source_path"],source.sha256,8_000_000),source.tenant_id)!=source:
             raise ContractError("EMBEDDING_SOURCE_PIN")
         corpus.extend(doc | dict(id=f"{entity}-{doc['id']}", entity=entity, snapshot=pin)
-                      for doc in passages(profile,source) if doc["page"] in pages)
-    cases = [(query, (("FPT", page, section),) if page is not None else ()) for query,page,section in CASES]
-    cases.extend((
-        ("Dòng tiền vào cuối kỳ được giải thích bởi những cấu phần nào?", (("VNM",14,None),)),
-        ("Đối chiếu đồng tiền trình bày của FPT với nơi tìm dòng tiền đầu tư thuần của Vinamilk.",
-         (("FPT",19,"2.3"),("VNM",13,None))),
-    ))
+                      for doc in passages(profile,source,profile_pin=pin,notes_only=entity=="HPG") if doc["page"] in pages)
+    if args.hpg_dev:
+        cases = [(query,(("HPG",9,None,anchor),) if anchor else ()) for query,anchor,_ in HPG_CASES]
+    elif args.dev_additions:
+        cases=[("Hòa Phát có thuyết minh hoạt động cho thuê thiết bị ở đâu?",(("HPG",9,None,"CHO THUE MAY MOC"),)),
+               ("Tìm thuyết minh của FPT về cách quy đổi giao dịch ngoại tệ.",(("FPT",19,"2.4"),)),
+               ("Tìm công thức in cho tiền và tương đương tiền cuối năm của Vinamilk.",(("VNM",14,None,"CUOI NAM"),)),
+               ("Tìm kỳ kế toán FPT và công thức dòng tiền cuối năm Vinamilk.",(("FPT",18,"2.2"),("VNM",14,None,"CUOI NAM")))]
+    else:
+        cases = [(query, (("FPT", page, section),) if page is not None else ()) for query,page,section in CASES]
+        cases.extend((
+            ("Dòng tiền vào cuối kỳ được giải thích bởi những cấu phần nào?", (("VNM",14,None),)),
+            ("Đối chiếu đồng tiền trình bày của FPT với nơi tìm dòng tiền đầu tư thuần của Vinamilk.",
+             (("FPT",19,"2.3"),("VNM",13,None))),
+        ))
+    corpus_size=len(corpus)
+    if args.dev_additions and len(corpus)>MAX_PASSAGES:
+        ranked=[bm25(corpus,query,fold_accents=True) for query,_ in cases]
+        corpus=fuse_ranks(*ranked)[:MAX_PASSAGES]
     run = new_run(ROOT, "m7")
     print(run.relative_to(ROOT), flush=True)
     report = dict(scope="offline-static-embedding-public-dev", origin=ORIGIN, revision=REVISION,
                   runtime="NumPy memory-mapped F32 lookup + pinned local fast tokenizer",
                   weights_license="Apache-2.0", base_model="ibm-granite/granite-embedding-97m-multilingual-r2",
-                  model_pins=MODEL_PINS, wheel_pins=WHEEL_PINS, corpus_pins=inputs, documents=len(corpus),
+                  model_pins=MODEL_PINS, wheel_pins=WHEEL_PINS, corpus_pins=inputs, documents=len(corpus),corpus_size=corpus_size,
+                  shortlist="ACCENT_FOLDED_BM25_FUSION" if len(corpus)!=corpus_size else None,
                   answer_validation="NOT_RUN", cases=[])
     records = [dict(path=(directory / name).as_posix(), size=size, sha256=pin)
                for directory, pins in ((asset_directory,MODEL_PINS),(Path(RUNTIME),WHEEL_PINS))
@@ -178,9 +198,12 @@ def main():
             fusion_ms = (time.perf_counter()-timer)*1000
             methods = dict(bm25=base,dense=semantic,hybrid=hybrid)
             ranks = {key:[next((i for i,doc in enumerate(rank[:5],1)
-                if (doc["entity"],doc["page"])==target[:2] and (target[2] is None or doc["section"]==target[2])),None)
+                if (doc["entity"],doc["page"])==target[:2] and (target[2] is None or doc["section"]==target[2])
+                and (len(target)==3 or target[3] in folded(doc["original"]))),None)
                 for target in expected] for key,rank in methods.items()}
             report["cases"].append(dict(query=query,expected=expected,ranks_at_5=ranks,
+                candidates={method:[{key:row[key] for key in ("id","snapshot","region","text_sha256")} for row in rank[:3]]
+                            for method,rank in methods.items()},
                 bm25_ms=lexical_ms,dense_ms=dense["latency_ms"],fusion_ms=fusion_ms,truncated=dense["truncated"]))
         report["status"] = "RANKED"
     except (ContractError,OSError) as error:

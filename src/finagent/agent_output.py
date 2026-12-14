@@ -1,23 +1,28 @@
 """Closed local draft, independent byte verification, and authoritative receipt."""
 from datetime import datetime, timezone
+from decimal import Decimal, localcontext
 from fractions import Fraction
 import json
 import secrets
 from typing import NamedTuple
 
+from .agent_tools import calculation_request,check_answer_plan,financial_change_objectives,period_for,requirements
+from .context_recovery import CauseObjective,ContextSpan,ScopedContextRecovery
 from .contracts.agent import AnswerDraft, AnswerSet, DraftNode
 from .contracts.analytics import AsReportedSnapshotManifest, Requirement
 from .contracts.base import ContractError
 from .contracts.execution import require_current_authorization
+from .contracts.geometry import RegionRef
 from .contracts.native import LocaleProfile
 from .contracts.publication import PublicDevSnapshotRef, SnapshotRef
 from .local_store import digest
-from .financial_analysis import exact,trend
+from .financial_analysis import cash_flow_reconciliation,compare_b02,exact,trend
 from .financial_kernel import REGISTRY,calculate,fact_for
 from .manifest import manifest_hash
 from .native_numbers import normalize
 from .public_development import AS_REPORTED, ReportedFlowApproval
 from .statements import fingerprint
+from .table_structure import folded
 
 ENCODING = "m5-json-1"
 VERIFIER = "m5-verifier-1"
@@ -48,6 +53,15 @@ def header(answer):
         selection=answer.selection.model_dump(mode="json") if answer.selection else None,next_actions=list(answer.next_actions))
 
 
+def claim_presentation(claim):
+    if claim.unit!="ratio" or claim.variant not in ("relative_growth","percentage_point_change"):
+        return {}
+    with localcontext() as ctx:
+        ctx.prec=len(claim.value)+2
+        value=format(Decimal(claim.value).scaleb(2),"f")
+    return {"display":{"value":value,"unit":"percent" if claim.variant=="relative_growth" else "percentage_point"}}
+
+
 def reference_manifest(answer):
     refs={}
     for index,outcome in enumerate(answer.outcomes):
@@ -55,7 +69,7 @@ def reference_manifest(answer):
         refs[prefix]=("phrase_ref",dict(target=outcome.target,verdict=outcome.verdict,reason=outcome.reason,
             missing=[m.model_dump(mode="json") for m in outcome.missing],details=list(outcome.details)))
         if outcome.claim:
-            refs[prefix+"-claim"]=("claim_ref",outcome.claim.model_dump(mode="json",exclude={"citations"}))
+            refs[prefix+"-claim"]=("claim_ref",outcome.claim.model_dump(mode="json",exclude={"citations"}) | claim_presentation(outcome.claim))
         if outcome.relation:
             refs[prefix+"-relation"]=("relation_ref",outcome.relation.model_dump(mode="json",exclude={"citations"}) |
                                       {"phrase":RELATIONS[outcome.relation.predicate]})
@@ -136,7 +150,7 @@ def expected_output(answer):
         data["warnings"]=[{"id":w,"message":WARNINGS[w]} for w in outcome.warnings]
         if claim:
             del claim["citations"]
-            data["claim"]=claim
+            data["claim"]=claim | claim_presentation(outcome.claim)
         if relation:
             del relation["citations"]
             relation["phrase"]=RELATIONS[outcome.relation.predicate]
@@ -174,12 +188,32 @@ def citation_keys(citations):
 
 
 class OutputVerifier:
-    def __init__(self,store):
+    def __init__(self,store,*,initialize=True):
         self.store=store
-        with store.transaction() as db:
-            db.execute(DDL)
+        if initialize:
+            with store.transaction() as db:
+                db.execute(DDL)
+
+    @staticmethod
+    def verify_context_quotation(ctx,ledger,recovery,region,text):
+        """Only emit the exact source observation independently reopened by the reader."""
+        if not 0<len(text)<=4096 or region.page.source!=recovery.source:
+            raise ContractError("VERIFIER_NOTE_EVIDENCE")
+        current=recovery.read_spans(ctx,ledger,"quotation",recovery.verify_lookup,"retrieve_context",verify=True)
+        if sum(span.text==text and span.region==region for span in current)!=1:
+            raise ContractError("VERIFIER_NOTE_EVIDENCE")
+        recovery.authorize(ctx,"read")
+        recovery.authorize(ctx,"review")
+        ledger.check(final=True)
+        return dict(status="VERIFIED_SOURCE_OBSERVATION_QUOTE",quote=text,region=region.model_dump(mode="json"),
+                    text_sha256=digest(text.encode()))
 
     def check_sources(self,db,ctx,refs,*,policy=None,flow_policy=None):
+        retained=getattr(self.store,"verify_selected_source",None)
+        if retained is not None:
+            if policy is not None or flow_policy is not None:
+                raise ContractError("VERIFIER_REPORTED_POLICY")
+            return [retained(ctx,ref) for ref in refs]
         decisions=[]
         for ref in refs:
             body=self.store.pinned(db,ctx,ref,"read")
@@ -194,8 +228,9 @@ class OutputVerifier:
         return decisions
 
     @staticmethod
-    def verify_document_cause(ctx,ledger,recovery,objective,claim):
-        state,observed=recovery.cause_round(ctx,ledger,objective,recovery.verify_lookup,"retrieve_context",verify=True)
+    def verify_document_cause(ctx,ledger,recovery,objective,claim,*,verified_year=None):
+        state,observed=recovery.cause_round(ctx,ledger,objective,recovery.verify_lookup,"retrieve_context",verify=True,
+                                            verified_year=verified_year)
         if state!="FOUND" or observed!=claim:
             raise ContractError("VERIFIER_CONTEXT_EVIDENCE")
         return dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=observed,answer=observed["quote"])
@@ -211,6 +246,12 @@ class OutputVerifier:
         if observed["field"]=="period":
             start_month,start_day,end_month,end_day=value
             answer=f"Năm kế toán hằng năm bắt đầu ngày {start_day:02d}/{start_month:02d} và kết thúc ngày {end_day:02d}/{end_month:02d}."
+        elif observed["field"]=="closing_cash_formula":
+            target,terms,equality=value
+            expression=" ".join((terms[0],*(f"{term[0]} {term[1:]}" for term in terms[1:])))
+            answer=f"{target} = {expression}" if equality else f"Biểu thức in cạnh mã {target} gồm {expression}."
+            return dict(status="VERIFIED_PRINTED_FORMULA",claim=observed,answer=answer,
+                        evidence_type="DIRECT_ANSWER_EVIDENCE")
         else:
             answer=str(value)
         return dict(status="VERIFIED_DOCUMENT_METADATA",claim=observed,answer=answer)
@@ -238,6 +279,24 @@ class OutputVerifier:
                         citation=dict(snapshot=ref.sha256,revision=ref.revision,region=note["region"],
                                       text_sha256=digest(note["text"].encode())))
 
+    def verify_bound_document_cause(self,ctx,ref,period,subject,claim):
+        self.store.authorize_output(ctx,"verify")
+        with self.store.transaction() as db:
+            self.check_sources(db,ctx,(ref,))
+            body,_,notes=self.store.projection(db,ctx,ref)
+            literal=claim["quote"]
+            quote_rows=[row for row in notes if row["text"]=="Narrative "+literal and row["region"]==claim["region"]]
+            if (ctx.tenant_id.root!="synthetic" or ref.source.model_dump(mode="json")!=claim["source"]
+                    or claim["fiscal_year"]!=str(period.fiscal_year) or len(quote_rows)!=1
+                    or digest(literal.encode())!=claim["text_sha256"]
+                    or not any((fact["entity"],fact["context"]["scope"],fact["context"]["period"])==
+                               (claim["entity"],claim["scope"],period.model_dump(mode="json")) for fact in body["facts"])):
+                raise ContractError("VERIFIER_NOTE_CONTEXT")
+            self.store.authorize_output(ctx,"deliver")
+            self.store.authorize(ctx,ref.source,"read")
+            return dict(subject=subject,period=period.model_dump(mode="json"),snapshot=ref.sha256,revision=ref.revision,
+                        source_sha256=ref.source.sha256,text_sha256=claim["text_sha256"])
+
     def check_admitted_inputs(self,db,ctx,manifest):
         for release in manifest.selected:
             ref=release.snapshot
@@ -264,6 +323,26 @@ class OutputVerifier:
         claim=outcome.claim
         relation=outcome.relation
         target=outcome.target
+        if relation and relation.variant in ("b02_period_comparison","synthetic_period_comparison"):
+            if (claim is None or self.store.as_reported is not None or answer.selection is None
+                    or relation.periods!=answer.selection.periods or len(relation.periods)!=2):
+                raise ContractError("VERIFIER_SEMANTIC_PROOF")
+            result=compare_b02(manifest,self.store.profile,target,relation.periods,
+                               joint_reported=getattr(self.store,"joint_reported",None))
+            expected_definition={"b02_period_comparison":"b02-comparison-1","synthetic_period_comparison":"synthetic-comparison-1"}
+            if result["status"]!="AVAILABLE" or result["definition"]!=expected_definition[relation.variant]:
+                raise ContractError("VERIFIER_CALCULATION")
+            proof,variant,basis = result["sha256"],result["variant"],result["inputs"][0]["basis"]
+            warnings=(("AS_REPORTED_PRECISION_UNKNOWN",) if result.get("as_reported") else ()) + (
+                ("SOURCE_INEXACT",) if result["inexact"] else ())
+            if ((claim.id,claim.label,claim.value,claim.unit,claim.basis,claim.period,claim.variant,claim.calculation)
+                    != ("claim-"+fingerprint([proof,variant]),target,result["value"],result["unit"],basis,relation.periods[-1],variant,proof)
+                    or claim.sign!=sign(claim.value) or relation.id!="relation-"+proof or relation.proof!=proof
+                    or relation.predicate!=result["direction"] or relation.basis!=basis or claim.citations!=relation.citations
+                    or source_keys(result["inputs"])!=citation_keys(claim.citations) or outcome.warnings!=warnings
+                    or outcome.details!=result.get("measures",())):
+                raise ContractError("VERIFIER_CALCULATION")
+            return
         if claim and claim.variant=="relative_growth":
             if (target!="Revenue" or claim.label!=target or claim.unit!="ratio" or relation is None
                     or self.store.as_reported is not None or len(relation.periods)!=2
@@ -374,6 +453,10 @@ class OutputVerifier:
             raise ContractError("POLICY_UNAPPROVED")
         answer=AnswerSet.model_validate(answer)
         approval=self.store.as_reported
+        joint=getattr(self.store,"joint_reported",None)
+        if joint and (answer.policy!="vas-b02-joint-reported-v1" or manifest is None
+                or not joint.accepts(manifest,self.store.profile,answer.selection.periods if answer.selection else ())):
+            raise ContractError("VERIFIER_REPORTED_POLICY")
         if approval is not None and (answer.policy!=approval.output_policy
                 or manifest is not None and not isinstance(manifest,AsReportedSnapshotManifest)):
             raise ContractError("VERIFIER_REPORTED_POLICY")
@@ -429,9 +512,149 @@ class OutputVerifier:
             ledger.check(final=True)
         return receipt
 
-    def deliver(self,ctx,receipt,selection):
+    def issue_financial_answer(self,ctx,request,steps,ledger,*,calculation=None,reasoning=False,explanations=None):
+        """Bind original intent and source-supported reasoning to ordinary receipt storage."""
+        if ctx.tenant_id.root!="synthetic" or request.purpose!="interactive" or request.claim_to_check is not None:
+            raise ContractError("QUESTION_DELIVERY_SCOPE")
+        wanted,unresolved,blocked,accepted=check_answer_plan(request,steps,reasoning=reasoning)
+        if bool(calculation)!=bool(accepted):
+            raise ContractError("QUESTION_INTERMEDIATE_RECEIPT")
+        explanations=explanations or {}
+        if not set(explanations)<={target for _,target in accepted} or explanations and not reasoning:
+            raise ContractError("QUESTION_EXPLANATION_SCOPE")
+        self.store.authorize_output(ctx,"verify")
+        ledger.check(final=True)
         with self.store.transaction() as db:
-            return self.deliver_transaction(db,ctx,receipt,selection)
+            binding=dict(profile=None,definitions=None,policy="agent-synthetic-1",manifest=None,refs=[],mode=request.mode)
+            numerical={"outcomes":[]}
+            if calculation:
+                internal=calculation_request(request,accepted.values())
+                trusted=self.deliver_transaction(db,ctx,calculation,request.selection,expected_request=internal)
+                numerical=json.loads(trusted.artifact)
+                row=db.execute("SELECT binding FROM agent_verified_receipts WHERE id=?",(calculation,)).fetchone()
+                binding=json.loads(row["binding"])
+                if binding.get("delivery_kind") or any(
+                        outcome["target"] not in {target for _,target in accepted} and outcome["verdict"]!="ABSTAIN"
+                        for outcome in numerical["outcomes"]):
+                    raise ContractError("QUESTION_CALCULATION_SCOPE")
+            by_target={row["target"]:row for row in numerical["outcomes"] if row["target"] in {name for _,name in accepted}}
+            objectives={target:(topic,direction) for _,target,topic,direction in
+                        financial_change_objectives(request.question)} if reasoning else {}
+            branches=[]
+            for tool,target in wanted:
+                outcome=by_target.get(target)
+                branch=dict(target=target,tool=accepted.get((tool,target),(tool,target))[0],
+                    required=[r.model_dump(mode="json") for r in requirements(tool,target,request.selection)],explanation=None)
+                if not outcome or not (outcome.get("claim") or outcome.get("relation")):
+                    branch.update(status="INSUFFICIENT_EVIDENCE",observation=None,
+                                  reason=outcome["reason"] if outcome else "OBJECTIVE_NOT_EXECUTED",
+                                  missing=outcome.get("missing",[]) if outcome else branch["required"])
+                elif reasoning:
+                    branch.update(self.reasoning_branch(db,ctx,ledger,request,outcome,objectives[target],
+                                                        binding["refs"],explanations.get(target)))
+                else:
+                    branch.update(status="VERIFIED_OBSERVATION",observation=outcome.get("relation"))
+                branches.append(branch)
+            reconciliation=self.reasoning_reconciliation(db,ctx,request,by_target,binding["refs"]) if reasoning else None
+            answered=sum(row["status"]!="INSUFFICIENT_EVIDENCE" for row in branches)
+            partial=bool(unresolved or any(row["status"] in ("PARTIAL_EVIDENCE","INSUFFICIENT_EVIDENCE") for row in branches)
+                         or reconciliation and reconciliation["status"]!="RECONCILED")
+            verdict=("CLARIFICATION" if blocked else "ABSTAIN" if not answered else "VERIFIED_PARTIAL_ANSWER" if partial
+                     else "VERIFIED_FULL_ANSWER")
+            body=dict(encoding="financial-question-answer-1",status=verdict,question=request.question,
+                selection=request.selection.model_dump(mode="json") if request.selection else None,branches=branches,
+                outcomes=[by_target[name] for _,name in wanted if name in by_target],unresolved_clauses=unresolved,
+                limitation=blocked or ("UNRESOLVED_OBJECTIVES" if partial else None),calculation_receipt=calculation,
+                calculation_trace=numerical.get("trace"),executed_actions=tuple(accepted.values()),
+                reconciliation=reconciliation,reasoning_trace=fingerprint(ledger.trace))
+            artifact=canonical(body)
+            if len(artifact)>262144:
+                raise ContractError("ARTIFACT_MISMATCH")
+            receipt="receipt-"+secrets.token_hex(24)
+            binding.update(delivery_kind="financial-question-answer-1",artifact_sha256=digest(artifact),
+                answer_sha256=fingerprint(body),objective_sha256=fingerprint(wanted),request_intent=fingerprint(request.model_dump(mode="json")),
+                semantic_policy=ctx.semantic_policy.root,tenant=ctx.tenant_id.root,principal=ctx.principal_id.root,
+                authorizer=ctx.authorizer_ref,tier=ctx.source_tier,selection=selection_hash(request.selection),
+                verifier=VERIFIER,verified_at=datetime.now(timezone.utc).isoformat())
+            ledger.check(final=True)
+            db.execute("INSERT INTO agent_verified_receipts VALUES(?,?,?)",(receipt,canonical(binding),artifact))
+        return self.deliver(ctx,receipt,request.selection,expected_request=request)
+
+    def reasoning_reconciliation(self,db,ctx,request,results,refs):
+        operating=results.get("Operating",{}).get("relation")
+        profit=next((results[key]["relation"] for key in ("NetProfit","OperatingProfit","Pretax")
+                     if results.get(key,{}).get("relation")),None)
+        if not operating or not profit or {operating["predicate"],profit["predicate"]}!={"INCREASED","DECREASED"}:
+            return None
+        checked=[row for row in results.values() if row.get("relation") in (operating,profit)]
+        pins={citation["snapshot"] for row in checked for citation in row["citations"]}
+        exact=[SnapshotRef.model_validate_json(json.dumps(ref)) for ref in refs if ref["sha256"] in pins]
+        if len(exact)!=1 or len(pins)!=1 or operating["periods"]!=profit["periods"]:
+            return dict(status="INSUFFICIENT_EVIDENCE",reason="RECONCILIATION_SOURCE_OR_PERIOD_MISMATCH")
+        ref,=exact
+        body,regions,_=self.store.projection(db,ctx,ref)
+        records=cash_flow_reconciliation(body["facts"],operating["periods"],request.selection.entity,request.selection.scope)
+        facts={f["candidate_id"]:f for f in body["facts"]}
+        for record in records:
+            record["citations"]=[dict(concept=concept,fact=fact_id,region=regions[fact_id],
+                                      support=facts[fact_id]["support_sha256"]) for concept,fact_id in record.pop("fact_ids",{}).items()]
+        return dict(status="RECONCILED" if all(row["status"]=="RECONCILED" for row in records) else "PARTIAL_EVIDENCE",
+                    kind="ADMITTED_SOURCE_ROWS_RECONCILED",trigger=[profit["proof"],operating["proof"]],
+                    rules=["B008.net","B008.close","C001"],proof_source=ref.model_dump(mode="json"),periods=records)
+
+    def reasoning_branch(self,db,ctx,ledger,request,outcome,objective,refs,proposed):
+        target=outcome["target"]
+        topic,direction=objective
+        relation=outcome.get("relation")
+        if not relation:
+            raise ContractError("QUESTION_CALCULATION_SCOPE")
+        actual=relation["predicate"]
+        expected={"TANG":"INCREASED","GIAM":"DECREASED"}.get(direction)
+        data=dict(observation=relation,explanation=None,status=(
+            "VERIFIED_MATHEMATICAL_CONTRIBUTION" if topic is None and target!="gross_margin" else "VERIFIED_OBSERVATION"))
+        if expected and expected!=actual:
+            if proposed is not None:
+                raise ContractError("QUESTION_EXPLANATION_SCOPE")
+            return data | {"status":"PREMISE_CONTRADICTED","expected_direction":expected}
+        asked=any(word in folded(request.question) for word in ("VI SAO","TAI SAO","GIAI THICH","THUYET MINH"))
+        if not asked or not topic or actual not in ("INCREASED","DECREASED"):
+            if proposed is not None:
+                raise ContractError("QUESTION_EXPLANATION_SCOPE")
+            return data
+        data.update(status="PARTIAL_EVIDENCE",explanation=dict(status="ABSTAIN",reason="NOTE_CAUSE_INSUFFICIENT"))
+        pins={row["snapshot"] for row in outcome["citations"]}
+        exact=[SnapshotRef.model_validate_json(json.dumps(ref)) for ref in refs if ref["sha256"] in pins]
+        if len(exact)!=1 or len(pins)!=1:
+            return data
+        ref,=exact
+        current=period_for(target,request.selection.periods)[-1]
+        year=str(current.fiscal_year)
+        body,_,notes=self.store.projection(db,ctx,ref,"review")
+        if (current.kind!="flow" or current.start.isoformat()!=year+"-01-01" or current.end.isoformat()!=year+"-12-31"
+                or not any(f["entity"]==request.selection.entity and f["context"]["scope"]==request.selection.scope
+                           and f["context"]["period"]==current.model_dump(mode="json") for f in body["facts"])):
+            return data
+        spans=tuple(ContextSpan(row["text"].removeprefix("Narrative "),RegionRef.model_validate(row["region"]),"document")
+                    for row in notes)
+        auth=self.store.native.blobs.authorizer
+        reader=lambda *_:spans
+        port=ScopedContextRecovery(ref.source,request.selection.entity,request.selection.scope,auth,reader)
+        cause=CauseObjective(topic,{"INCREASED":"TANG","DECREASED":"GIAM"}[actual],False,(year,))
+        state,claim=port.cause_round(ctx,ledger,cause,reader,"retrieve_context",verify=True,verified_year=year)
+        if state=="CONFLICTING":
+            return data | {"explanation":dict(status="ABSTAIN",reason="NOTE_CAUSE_CONFLICTING")}
+        if not claim or proposed is None:
+            return data
+        if proposed.get("claim")!=claim or not claim.get("fiscal_year"):
+            raise ContractError("VERIFIER_NOTE_CONTEXT")
+        return data | dict(status="VERIFIED_SOURCE_STATED_EXPLANATION",
+            explanation=dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=claim,answer=claim["quote"],
+                financial_binding=dict(subject=target,period=current.model_dump(mode="json"),snapshot=ref.sha256,
+                    revision=ref.revision,source_sha256=ref.source.sha256,text_sha256=claim["text_sha256"])))
+
+    def deliver(self,ctx,receipt,selection,*,expected_request=None):
+        with self.store.transaction() as db:
+            return self.deliver_transaction(db,ctx,receipt,selection,expected_request=expected_request)
 
     def deliver_transaction(self,db,ctx,receipt,selection,*,strict=False,expected_request=None):
         self.store.authorize_output(ctx,"deliver")
@@ -455,7 +678,8 @@ class OutputVerifier:
                 strict and binding["mode"]!="Strict" or
                 expected_request is not None and binding.get("request_intent")!=fingerprint(expected_request.model_dump(mode="json"))):
             raise ContractError("RECEIPT_INVALID")
-        ref_type=PublicDevSnapshotRef if self.store.checkpoint_fixture is not None or self.store.as_reported is not None else SnapshotRef
+        ref_type=PublicDevSnapshotRef if (self.store.checkpoint_fixture is not None or self.store.as_reported is not None
+            or getattr(self.store,"joint_reported",None)) else SnapshotRef
         self.check_sources(db,ctx,tuple(ref_type.model_validate_json(json.dumps(r)) for r in binding["refs"]),
                            policy=binding["policy"] if flow else None,flow_policy=flow_policy)
         self.store.authorize_output(ctx,"deliver")

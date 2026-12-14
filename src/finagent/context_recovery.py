@@ -30,7 +30,10 @@ QUERIES = {
     "scope":"báo cáo tài chính hợp nhất riêng consolidated separate",
     "restatement":"trình bày lại restated",
     "reclassification":"phân loại lại reclassified",
+    "closing_cash_formula":"công thức tiền tương đương tiền cuối năm cash equivalents end period calculation",
 }
+PRINTED_CLOSING_FORMULA=re.compile(r"(?:TIEN VA CAC KHOAN TUONG DUONG TIEN )?CUOI (?:NAM|KY) "
+    r"\((\d{2,3})(\s*=\s*|\s+)(\d{2,3}(?:\s*[+\-]\s*\d{2,3}){1,7})\)\.?$")
 CALENDAR=re.compile(r"^(?:KY KE TOAN NAM|NIEN DO KE TOAN|NAM TAI CHINH)(?: CUA [A-Z ]{2,70})? "
     r"(?:BAT DAU )?TU NGAY (\d{1,2}) THANG (\d{1,2}) (?:VA KET THUC|DEN) NGAY (\d{1,2}) THANG (\d{1,2})\.?$")
 EN_CALENDAR=re.compile(r"^(?:THE )?FISCAL YEAR (?:STARTS|BEGINS) ON (\d{1,2}) ([A-Z]+) AND ENDS ON (\d{1,2}) ([A-Z]+)\.?$")
@@ -38,12 +41,21 @@ EN_MONTHS={name:month for month,name in enumerate(("JANUARY","FEBRUARY","MARCH",
     "JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"),1)}
 CURRENCY_NOTE=re.compile(r"^DON VI TIEN TE KE TOAN CUA (?:CONG TY|TAP DOAN) LA (DONG VIET NAM|DO LA MY|BANG ANH) "
     r"\((VND|USD|GBP)\) CUNG LA DON VI TIEN TE DUOC SU DUNG CHO MUC DICH LAP VA TRINH BAY BAO CAO TAI CHINH( HOP NHAT)?\.?$")
-CAUSE_QUESTION=re.compile(r"^(?:VI SAO|TAI SAO|WHY) (.+?)\s*[?.]?$")
+CAUSE_QUESTION=re.compile(r"^(?:VI SAO|TAI SAO|WHY|NGUYEN NHAN NAO KHIEN|DIEU GI KHIEN) (.+?)\s*[?.]?$")
 CHANGE=re.compile(r"\s+(TANG|GIAM|THAY DOI|INCREASED|DECREASED|CHANGED)\b")
 CAUSE_UNCERTAINTY=re.compile(r"\b(?:CO THE|DU KIEN|CHUA|KHONG|GIA DINH|MAY|MIGHT|EXPECTED|NOT|IF)\b")
+CAUSE_YEAR=re.compile(r"\b(?:FY\s*)?((?:19|20)[0-9]{2})\b")
 
 
-def cause_objective(question):
+class CauseObjective(NamedTuple):
+    topic: str
+    change: str | None
+    prospective: bool
+    years: tuple[str,...]
+
+
+def cause_objective(question,*,source_labels=()):
+    question=re.sub(r"^(?:THEO THUYET MINH|THEO BAO CAO|ACCORDING TO THE NOTES),? ","",question)
     match=CAUSE_QUESTION.fullmatch(question)
     if not match:
         return None
@@ -52,13 +64,40 @@ def cause_objective(question):
     prospective=topic.endswith(" SE")
     if prospective:
         topic=topic.removesuffix(" SE")
-    if len(topic.split())>=2 and len(topic)<=100 and re.fullmatch(r"[A-Z ]+",topic):
-        return topic,change[1] if change else None,prospective
+    for label in sorted(source_labels,key=len,reverse=True):
+        if label:
+            for suffix in (" CUA "+label," "+label):
+                if topic.endswith(suffix):
+                    topic=topic.removesuffix(suffix)
+                    break
+    if len(topic)<=100 and re.fullmatch(r"[A-Z ]+",topic):
+        return CauseObjective(topic,change[1] if change else None,prospective,
+                              tuple(dict.fromkeys(CAUSE_YEAR.findall(match[1]))))
+    return None
+
+
+def required_context_evidence(question):
+    words=" "+folded(question)+" "
+    if cause_objective(words.strip()):
+        return None
+    period=any(term in words for term in (" KY KE TOAN "," NIEN DO "," NAM TAI CHINH "," FISCAL YEAR "))
+    formula=" CONG THUC " in words and any(term in words for term in (" CUOI NAM "," CUOI KY "))
+    if period!=formula:
+        return "period" if period else "closing_cash_formula"
     return None
 
 
 def observed_metadata(field,span,scope=None):
     text=folded(span.text)
+    if field=="closing_cash_formula" and span.level=="statement" and any(
+            label in folded(span.heading) for label in ("BAO CAO LUU CHUYEN TIEN TE","STATEMENT OF CASH FLOWS")):
+        formula=PRINTED_CLOSING_FORMULA.fullmatch(text)
+        if formula:
+            target,separator,expression=formula.groups()
+            terms=tuple(re.findall(r"[+-]?\d+",re.sub(r"\s+","",expression)))
+            if len({term.lstrip("+-") for term in terms})==len(terms) and target not in {
+                    term.lstrip("+-") for term in terms}:
+                return target,terms,"=" in separator
     if field=="period" and span.level in ("document","statement"):
         local=CALENDAR.fullmatch(text)
         english=EN_CALENDAR.fullmatch(text)
@@ -213,16 +252,30 @@ class ScopedContextRecovery:
             entity=self.entity,scope=self.scope,region=span.region.model_dump(mode="json"),text_sha256=digest(span.text.encode()),
             section=span.section.model_dump(mode="json") if span.section else None)
 
-    def cause_round(self,ctx,ledger,objective,reader,tool,*,verify=False):
-        topic,change,prospective=objective
+    def cause_round(self,ctx,ledger,objective,reader,tool,*,verify=False,verified_year=None):
+        topic,change,prospective,years=objective
         spans=self.read_spans(ctx,ledger,"cause",reader,tool,verify=verify)
         docs=[dict(id=span.region.region_id.root,snapshot=self.source.sha256,lexical=span.heading+" "+span.text,span=span)
               for span in spans if span.level in ("document","statement")]
         ranked=bm25(docs,topic,fold_accents=True)
         matches=[]
+        bound=[]
+        opposing=[]
+        direction={"TANG":"GIAM","GIAM":"TANG","INCREASED":"DECREASED","DECREASED":"INCREASED"}.get(change)
         for doc in ranked:
             span=doc["span"]
             body=folded(span.text)
+            subject=re.sub(r"\bCUA (?:CONG TY|TAP DOAN)\b ","",body.removeprefix("THEO DO "),count=1)
+            prefix=f"{topic}{' SE' if prospective else ''} "
+            change_clause=re.split(r"\b(?:DO|VI|BECAUSE OF|DUE TO)\b|\. ",subject,maxsplit=1)[0]
+            printed_years=set(CAUSE_YEAR.findall(change_clause))
+            exact_year=verified_year is not None and printed_years=={verified_year}
+            if (verified_year is not None and not exact_year and (printed_years or years)
+                    or verified_year is None and not set(years)<=printed_years):
+                continue
+            if change and subject.startswith(prefix) and re.match(
+                    rf"(?:KHONG {change}|{direction or '(?!)'})\b",subject[len(prefix):]):
+                opposing.append(span)
             if change is None or CAUSE_UNCERTAINTY.search(body):
                 continue
             if prospective:
@@ -241,15 +294,20 @@ class ScopedContextRecovery:
             remainder=body[len(topic+" "+change)+1:]
             # shortcut: accept a complete explicit clause; extend after measuring cross-span explanations.
             if re.fullmatch(r"(?:(?:TRONG|NAM|IN|BY) [A-Z0-9 ,.%]+ )?(?:DO|VI|BECAUSE OF|DUE TO) [^.!?]{5,}\.?",remainder) and body.endswith("."):
-                matches.append(span)
+                (bound if exact_year else matches).append(span)
+        if bound:
+            matches=bound
         if not verify:
-            ledger.trace.append(dict(tool=tool,field="cause",ranked=len(ranked),explicit=len(matches)))
+            ledger.trace.append(dict(tool=tool,field="cause",ranked=len(ranked),explicit=len(matches),opposing=len(opposing)))
+        if opposing:
+            return "CONFLICTING",None
         if len(matches)!=1:
             return ("CONFLICTING" if matches else "MISSING"),None
         span,=matches
         return "FOUND",dict(claim_type="SOURCE_STATED_CAUSE",source=self.source.model_dump(mode="json"),entity=self.entity,
                             scope=self.scope,region=span.region.model_dump(mode="json"),
-                            text_sha256=digest(span.text.encode()),quote=span.text) | ({"prospective":True} if prospective else {})
+                            text_sha256=digest(span.text.encode()),quote=span.text) | (
+                            {"prospective":True} if prospective else {}) | ({"fiscal_year":verified_year} if bound else {})
 
     def recover(self,ctx,ledger,field):
         if field not in QUERIES:

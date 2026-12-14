@@ -103,8 +103,9 @@ def executable(review_path,runtime_path):
 class CurrentSymbolActivation:
     """Only trusted broker code may supply the current exact executable authorization."""
 
-    def __init__(self,path,sha256,context,authorizer):
+    def __init__(self,path,sha256,context,authorizer,*,shared_runtime=None,seal_publication=None):
         self.sha256,self.context,self.authorizer=sha256,context,authorizer
+        self.shared_runtime,self.seal_publication=shared_runtime,seal_publication
         self.resource="vas-b02-executable-"+sha256
         self.item_id=ITEM
         self.require()
@@ -183,8 +184,9 @@ def reviewed_inputs(review,evidence):
     return current_inputs(old,evidence,committed_symbol=regions[0])
 
 
-def execute(path,sha256,context,authorizer,questions):
-    activation=CurrentSymbolActivation(path,sha256,context,authorizer)
+def execute(path,sha256,context,authorizer,questions,*,shared_runtime=None,seal_publication=None):
+    activation=CurrentSymbolActivation(path,sha256,context,authorizer,
+                                       shared_runtime=shared_runtime,seal_publication=seal_publication)
     return run_publication([path,"--current-2025",*(word for question in questions for word in ("--question",question))],
                            activation=activation)
 

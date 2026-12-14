@@ -6,7 +6,7 @@ from typing import NamedTuple
 from .contracts.agent import PlanStep, ToolName
 from .contracts.analytics import Availability, PublicDevAvailability, Requirement
 from .contracts.base import ContractError
-from .financial_analysis import assessment,piotroski,trend
+from .financial_analysis import MARGIN_CONTRIBUTIONS,PERIOD_COMPARISONS,assessment,compare_b02,comparison_concepts,piotroski,trend
 from .financial_kernel import FLOW,REGISTRY,SELECTORS,calculate,operands,DEFINITIONS_SHA256
 from .manifest import eligible_availability,pin_manifest
 from .statements import fingerprint
@@ -54,6 +54,7 @@ TOOLS={t.name:t for t in (
 
 
 RATIO_ALIASES={"biên lợi nhuận gộp":"gross_margin","tỷ lệ nợ":"debt_ratio",
+               "biên lợi nhuận ròng":"net_margin","tỷ suất lợi nhuận sau thuế":"net_margin",
                "hệ số thanh toán hiện hành":"current_ratio","tỷ số thanh toán hiện hành":"current_ratio",
                "tỷ lệ thanh toán hiện hành":"current_ratio","vòng quay tài sản":"asset_turnover"}
 PREFIX={
@@ -67,11 +68,14 @@ COMMANDS={"assessment":"assess_health","đánh giá":"assess_health","piotroski"
           "periods":"list_periods","list documents":"list_documents","document status":"get_document_status",
           "note table":"get_note_table","industry context":"get_industry_context","request review":"request_review",
           "export":"export_result"}
-FACT_CONCEPTS=set(SELECTORS)|{"Sales","Returns"}
+FACT_CONCEPTS=set(SELECTORS)|{"Sales","Returns","OperatingProfit"}
 FACTS={k.casefold():k for k in SELECTORS}
-FACTS.update({"tổng tài sản":"Assets","doanh thu thuần":"Revenue","tiền":"Cash"})
+FACTS.update({"tổng tài sản":"Assets","doanh thu thuần":"Revenue","tiền":"Cash","operatingprofit":"OperatingProfit"})
 FLOW_FACT_ALIASES={"sales":"Sales","returns":"Returns","doanh thu bán hàng":"Sales","các khoản giảm trừ doanh thu":"Returns",
-                   "giảm trừ doanh thu":"Returns","giá vốn":"Cost","giá vốn hàng bán":"Cost","lợi nhuận gộp":"Gross"}
+                   "giảm trừ doanh thu":"Returns","giá vốn":"Cost","giá vốn hàng bán":"Cost","lợi nhuận gộp":"Gross",
+                   "lợi nhuận sau thuế":"NetProfit","net profit":"NetProfit","lợi nhuận trước thuế":"Pretax",
+                   "pretax profit":"Pretax","lợi nhuận hoạt động":"OperatingProfit","operating profit":"OperatingProfit",
+                   "operating cash flow":"Operating","dòng tiền hoạt động kinh doanh":"Operating"}
 CASH_EQUIVALENTS=("tiền và tương đương tiền","tiền và các khoản tương đương tiền","cash and cash equivalents")
 FACTS.update(dict.fromkeys(CASH_EQUIVALENTS,"Cash"))
 LOCAL_FACTS={label:concept for label,concept in FACTS.items() if label!="tiền"} | {
@@ -199,6 +203,9 @@ def intent(question):
         prefix,target=next(((p,part[len(p)+1:]) for p in PREFIX if part.startswith(p+" ")),("",part))
         ratio=RATIO_ALIASES.get(target,target.replace(" ","_"))
         fact=FACTS.get(target) or FLOW_FACT_ALIASES.get(target)
+        if prefix and PREFIX[prefix]=="compare_periods" and (fact in PERIOD_COMPARISONS or target in MARGIN_CONTRIBUTIONS):
+            yield "compare_periods",fact or target
+            continue
         if (ratio,"default") in REGISTRY:
             if not prefix or PREFIX[prefix] in ("compute_ratios","compute_trend","compare_periods","explain_ratio","verify"):
                 yield PREFIX.get(prefix,"compute_ratios"),ratio
@@ -207,6 +214,89 @@ def intent(question):
             yield PREFIX[prefix],fact
         else:
             yield "unsupported","unsupported"
+
+
+def b02_comparison_intent(question):
+    """Resolve change questions without substituting quoted values or a causal claim."""
+    label = folded(question)
+    if (not re.search(r"\b(?:TANG TRUONG|BIEN DONG|THAY DOI|DIEM PHAN TRAM|CAI THIEN)\b",label)
+            or re.search(r"\b(?:TAI SAO|VI SAO|NGUYEN NHAN|KHONG CAN|DUNG TINH|KHONG TINH)\b",label)):
+        return (),()
+    years = tuple(int(year) for year in re.findall(r"\bFY\s*((?:19|20)\d{2})\b",label))
+    aliases = ("BIEN LOI NHUAN GOP","TY SUAT LOI NHUAN GOP","BIEN LOI NHUAN")
+    margin = any(re.search(r"\b"+alias+r"\b",label) for alias in aliases)
+    for alias in aliases:
+        label = re.sub(r"\b"+alias+r"\b","",label)
+    targets = [target for phrase,target in (("DOANH THU","Revenue"),("LOI NHUAN GOP","Gross"),("GIA VON","Cost"))
+               if re.search(r"\b"+phrase+r"\b",label)]
+    if margin:
+        targets.append("gross_margin")
+    for alias,target in FLOW_FACT_ALIASES.items():
+        if target in PERIOD_COMPARISONS and re.search(r"\b"+re.escape(folded(alias))+r"\b",label) and target not in targets:
+            targets.append(target)
+    return tuple(("compare_periods",target) for target in targets),years
+
+
+def causal_financial_dependencies(topic):
+    """Resolve the requested measure to the existing Kernel's actual inputs."""
+    ratios={folded(name.replace("_"," ")):name for name,variant in REGISTRY if variant=="default"}
+    ratios.update({folded(alias):name for alias,name in RATIO_ALIASES.items()})
+    ratios.update(dict.fromkeys(("BIEN LOI NHUAN GOP","TY SUAT LOI NHUAN GOP","BIEN LAI GOP"),"gross_margin"))
+    facts={folded(alias):concept for alias,concept in (LOCAL_FACTS|FLOW_FACT_ALIASES).items()}
+    facts.update({"DOANH THU":"Revenue","NO PHAI TRA":"Debt","DONG TIEN HOAT DONG KINH DOANH":"Operating",
+                  "TIEN CUOI KY":"Cash"})
+    if topic in ratios:
+        target=ratios[topic]
+        spec=REGISTRY[(target,"default")]
+        concepts=tuple(dict.fromkeys(term.lstrip("-").split("@")[0] for term in spec.numerator+spec.denominator))
+        return "compute_trend",target,concepts
+    if topic in facts:
+        target=facts[topic]
+        tool="compare_periods" if target in PERIOD_COMPARISONS else "get_statement"
+        return tool,target,(target,)
+    return None,None,()
+
+
+FLOW_MONTHS={name:number for number,name in enumerate(
+    ("MOT","HAI","BA","BON","NAM","SAU","BAY","TAM","CHIN","MUOI","MUOI MOT","MUOI HAI"),1)}
+FLOW_DURATION=re.compile(r"(?<!NGAY )\b(?P<months>1[0-2]|0?[1-9]|"+"|".join(FLOW_MONTHS)+
+                         r") THANG(?: (?:NAM )?(?P<year>(?:19|20)\d{2}))?\b")
+
+
+def financial_change_objectives(question):
+    """Resolve comparison clauses without treating the user's direction as evidence."""
+    label=folded(question)
+    if re.search(r"\bTHANH PHAN TOAN HOC\b",label) and "BIEN LOI NHUAN GOP" in label:
+        return tuple(("compare_periods",target,None,None) for target in ("gross_margin",*MARGIN_CONTRIBUTIONS))
+    pieces=re.split(r"\s+(?:NHUNG|TRONG KHI|CO DI KEM|CON)\s+",label)
+    aliases=("DONG TIEN HOAT DONG KINH DOANH","LUU CHUYEN TIEN THUAN TU HOAT DONG KINH DOANH",
+             "BIEN LOI NHUAN GOP","BIEN LOI NHUAN RONG","HE SO THANH TOAN HIEN HANH",
+             "TY LE NO","LOI NHUAN SAU THUE","LOI NHUAN TRUOC THUE","LOI NHUAN HOAT DONG","LOI NHUAN GOP",
+             "DOANH THU THUAN","DOANH THU","GIA VON")
+    objectives=[]
+    for piece in pieces:
+        matches=[]
+        for topic in aliases:
+            match=re.search(r"\b"+topic+r"\b",piece)
+            if match:
+                matches.append((match.start(),-len(topic),topic,match.end()))
+        if not matches:
+            return ()
+        start,_,topic,end=min(matches)
+        tool,target,_=causal_financial_dependencies(topic)
+        suffix=piece[end:]
+        duration=FLOW_DURATION.match(suffix.lstrip())
+        if duration:
+            suffix=suffix.lstrip()[duration.end():]
+        direction=re.match(r"\s+(TANG|GIAM|SUY GIAM|CAI THIEN)\b",suffix)
+        prefix_direction=re.search(r"\b(TANG TRUONG|SUY GIAM|CAI THIEN)\b",piece[:start])
+        asserted=direction[1] if direction else prefix_direction[1] if prefix_direction else None
+        expected={"SUY GIAM":"GIAM","CAI THIEN":"TANG","TANG TRUONG":"TANG"}.get(asserted,asserted)
+        objective=(tool,target,topic,expected)
+        if tool not in ("compute_trend","compare_periods") or any(o[1]==target for o in objectives):
+            return ()
+        objectives.append(objective)
+    return tuple(objectives) if 1<=len(objectives)<=3 else ()
 
 
 def intent_subgoals(question):
@@ -226,8 +316,21 @@ def clause_objectives(question):
 
 def uncovered_clauses(question, selected):
     selected=set(selected)-{("unsupported","unsupported")}
-    return tuple(goal.clause for goal in intent_subgoals(question)
-                 if not goal.actions or not set(goal.actions)<=selected)
+    comparisons,_ = b02_comparison_intent(question)
+    missing = []
+    for goal in intent_subgoals(question):
+        if goal.actions and set(goal.actions)<=selected:
+            continue
+        if comparisons:
+            comparison,_ = b02_comparison_intent(goal.text)
+            if not comparison and re.fullmatch(r"(?:DOANH THU(?: THUAN)?|LOI NHUAN GOP|GIA VON(?: HANG BAN)?)",
+                                               folded(goal.text)):
+                comparison,_ = b02_comparison_intent(goal.text+" biến động")
+            if comparison and set(comparison)<=selected and {
+                    target for _,target in goal.actions}<={target for _,target in comparison}:
+                continue
+        missing.append(goal.clause)
+    return tuple(missing)
 
 
 def complete_grounded_clauses(question, selected):
@@ -242,7 +345,7 @@ def period_for(target,periods):
         spec=REGISTRY[(target,"default")]
         kind="flow" if any(t in FLOW for t in spec.numerator+spec.denominator) else "stock"
     else:
-        kind="flow" if target in FLOW else "stock"
+        kind="flow" if target in FLOW or target in MARGIN_CONTRIBUTIONS else "stock"
     candidates=tuple(p for p in periods if p.kind==kind)
     return candidates
 
@@ -257,6 +360,9 @@ def requirements(tool,target,selection):
     elif tool in ("compute_ratios","verify") and len(periods)==1:
         return tuple(operands(target,"default",periods[0]))
     elif tool in ("compare_periods","compute_trend") and len(periods)>=2:
+        if tool=="compare_periods" and target in PERIOD_COMPARISONS:
+            return tuple(Requirement(concept=concept,period=p) for p in periods
+                         for concept in comparison_concepts(target)) if len(periods)==2 else ()
         if target=="Revenue":
             return tuple(Requirement(concept=target,period=p) for p in periods) if len(periods)==2 else ()
         return tuple(r for p in periods for r in operands(target,"default",p))
@@ -268,6 +374,104 @@ def requirements(tool,target,selection):
             return flows+tuple(r for p in selected for ratio in ("gross_margin","asset_turnover") for r in operands(ratio,"default",p))+tuple(
                 r for p in selected for r in operands("current_ratio","default",StockPeriod(as_of=p.end,fiscal_year=p.end.year)))
     return ()
+
+
+READ_ANSWER_TOOLS={"get_statement":"fact","search_evidence":"evidence","compute_ratios":"ratio",
+                   "compute_trend":"trend","compare_periods":"compare"}
+
+
+def answer_objectives(request,*,reasoning=False):
+    """Resolve independently of the proposed tool calls."""
+    text=folded(request.question)
+    selected=request.selection
+    year_pattern=(r"\b(?:FY\s*|NAM\s+)?((?:19|20)\d{2})\b" if reasoning
+                  else r"\b(?:FY\s*|NAM\s+)((?:19|20)\d{2})\b")
+    years={int(year) for year in re.findall(year_pattern,text)}
+    durations=tuple(FLOW_DURATION.finditer(text))
+    duration_years={int(match["year"]) for match in durations if match["year"]}
+    years.update(duration_years)
+    month_counts={int(raw) if raw.isdecimal() else FLOW_MONTHS[raw] for raw in (m["months"] for m in durations)}
+    if selected is None or not (selected.entity and selected.scope and selected.cutoff and selected.periods):
+        return (),(),"SELECT_ENTITY_SCOPE_PERIOD_CUTOFF"
+    if years and not years<=set(p.fiscal_year for p in selected.periods):
+        return (),(),"QUESTION_PERIOD_MISMATCH"
+    if re.search(r"\b(?:CHUA (?:CHON|RO|BIET) KY|CHUA RO CHI TIEU|UNSPECIFIED PERIOD)\b",text):
+        return (),(),"QUESTION_OBJECTIVE_AMBIGUOUS"
+
+    def flow_months(period):
+        if period.kind!="flow":
+            return None
+        if period.months is not None:
+            return period.months
+        if period.start.year==period.end.year and (period.start.month,period.start.day)==(1,1) and (
+                period.end.month,period.end.day)==(12,31):
+            return 12
+        return None
+
+    def matches_periods(tasks):
+        for tool,target in tasks:
+            periods=period_for(target,selected.periods)
+            if years and not years<={p.fiscal_year for p in periods}:
+                return False
+            if month_counts and (len(month_counts)!=1 or not periods or any(flow_months(p) not in month_counts
+                                                                           for p in periods)):
+                return False
+            if tool in ("compare_periods","compute_trend") and len(duration_years)==1 and (
+                    len(periods)<2 or max(p.fiscal_year for p in periods) not in duration_years):
+                return False
+        return True
+
+    if reasoning:
+        tasks=tuple((tool,target) for tool,target,_,_ in financial_change_objectives(request.question))
+        if not matches_periods(tasks):
+            return (),(),"QUESTION_PERIOD_MISMATCH"
+        return tasks,(),None if tasks else "QUESTION_OBJECTIVE_AMBIGUOUS"
+    known=[]
+    unresolved=[]
+    for goal in intent_subgoals(request.question):
+        candidates=tuple((tool,target) for tool,target in goal.actions if tool in READ_ANSWER_TOOLS)
+        comparisons,_=b02_comparison_intent(goal.text)
+        if comparisons:
+            known.extend(comparisons)
+            if {target for _,target in candidates}-{target for _,target in comparisons}:
+                unresolved.append(goal.clause)
+        elif len(candidates)==1:
+            known.extend(candidates)
+        else:
+            unresolved.append(goal.clause)
+    tasks=tuple(dict.fromkeys(known))
+    if not matches_periods(tasks):
+        return (),(),"QUESTION_PERIOD_MISMATCH"
+    return tasks,tuple(unresolved),None if tasks else "QUESTION_OBJECTIVE_AMBIGUOUS"
+
+
+def check_answer_plan(request,steps,*,reasoning=False):
+    wanted,unresolved,blocked=answer_objectives(request,reasoning=reasoning)
+    accepted={}
+    for step in steps:
+        step=PlanStep.model_validate(step)
+        if (blocked or step.tool not in READ_ANSWER_TOOLS or not TOOLS[step.tool].enabled
+                or len(step.targets)!=1 or step.optional or step.depends_on):
+            raise ContractError("QUESTION_PLAN_UNRELATED")
+        target,=step.targets
+        matches=[(tool,target) for tool,name in wanted if name==target and (tool==step.tool
+            or {tool,step.tool}=={"get_statement","search_evidence"} and tool=="get_statement"
+            or tool=="compute_trend" and step.tool=="compare_periods" and (
+                (target,"default") in REGISTRY or target=="Revenue"))]
+        if len(matches)!=1 or matches[0] in accepted:
+            raise ContractError("QUESTION_PLAN_UNRELATED")
+        canonical,=matches
+        needed=requirements(*canonical,request.selection)
+        actual=requirements(step.tool,target,request.selection)
+        if not needed or set(needed)!=set(actual) or set(step.essential)!=set(needed) or len(step.essential)!=len(needed):
+            raise ContractError("QUESTION_PLAN_DEPENDENCIES")
+        accepted[canonical]=(step.tool,target)
+    return wanted,unresolved,blocked,accepted
+
+
+def calculation_request(request,actions):
+    question=", ".join(f"{READ_ANSWER_TOOLS[tool]} {target}" for tool,target in actions)
+    return request.model_copy(update={"question":question})
 
 
 class ToolRegistry:
@@ -318,7 +522,7 @@ class ToolRegistry:
             required=(Requirement(concept="Assets",period=selection.periods[0]),)
         return pin_manifest(self.store,ctx,required,availability,entity=selection.entity,scope=selection.scope,
             cutoff=selection.cutoff,selection=selection.policy,
-            knowledge_basis="ingestion" if self.store.as_reported is not None and availability
+            knowledge_basis="ingestion" if (self.store.as_reported is not None or getattr(self.store,"joint_reported",None)) and availability
                 and all(release.published is None for release in availability) else "publication",
             profile=self.store.profile,definitions_sha256=DEFINITIONS_SHA256)
 
@@ -329,7 +533,8 @@ class ToolRegistry:
         if not spec.enabled or purpose not in spec.purpose:
             return ToolResult(tool,spec.unavailable)
         if tool in ("explain_ratio","compute_ratios","compute_trend","compare_periods") and any(
-                (t,"default") not in REGISTRY and not (t=="Revenue" and tool in ("compute_trend","compare_periods"))
+                (t,"default") not in REGISTRY and not (t=="Revenue" and tool=="compute_trend")
+                and not (tool=="compare_periods" and t in PERIOD_COMPARISONS)
                 for t in step.targets):
             return ToolResult(tool,"UNSUPPORTED_TARGET")
         if tool in ("get_statement","search_evidence") and any(t not in FACT_CONCEPTS for t in step.targets):
@@ -378,7 +583,10 @@ class ToolRegistry:
         rows=[]
         for target in step.targets:
             periods=period_for(target,selection.periods)
-            if tool in ("compute_trend","compare_periods"):
+            if tool=="compare_periods" and target in PERIOD_COMPARISONS:
+                rows.append(compare_b02(manifest,self.store.profile,target,periods,
+                                        joint_reported=getattr(self.store,"joint_reported",None)))
+            elif tool in ("compute_trend","compare_periods"):
                 rows.append(trend(manifest,self.store.profile,target,periods,public_development=self.store.public_development))
             elif len(periods)!=1:
                 return ToolResult(tool,"CLARIFY_PERIOD")

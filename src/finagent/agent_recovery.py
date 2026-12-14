@@ -9,11 +9,45 @@ from .contracts.execution import Deadline,require_current_authorization
 from .contracts.identity import RegionId
 from .contracts.ocr import OcrItem
 from .contracts.native import LocaleProfile
+from .evidence_cells import detached_rule_crop
 from .financial_inputs import resolve_hybrid_slots
 from .local_store import read_bounded, safe_path, strict_json
 from .ocr_permit import permit_time
 from .p0_grade_b import INSTALLATIONS, REVISION, SLOTS, SOURCE
 from .statements import fingerprint, map_pages
+
+
+OCR_RECOVERY_ACTIONS={
+    "recognition":"CHECK_INDEPENDENT_READING",
+    "numeric_grouping":"CHECK_GLYPH_SPACING_AND_LOCALE",
+    "sign":"REVIEW_SIGN_GLYPHS",
+    "geometry":"RENDER_PROVED_REGION",
+    "ownership":"REVALIDATE_ROW_COLUMN_BINDING",
+    "period_binding":"RETRIEVE_PERIOD_ANCHORS",
+    "source_contradiction":"STOP_FOR_SOURCE_REVIEW",
+    "runtime_timeout":"STOP_AND_INSPECT_LAST_STAGE",
+}
+
+
+def ocr_recovery_action(issue,*,geometry_verified=False,inputs_current=False):
+    """Choose an evidence operation. Dispatch and current authorization stay with the broker."""
+    if issue=="geometry" and not (geometry_verified and inputs_current):
+        return "REVALIDATE_GEOMETRY"
+    return OCR_RECOVERY_ACTIONS.get(issue,"STOP_UNRESOLVED")
+
+
+def detached_rule_retry(observation, raster, image, symbols, *, lexical_status):
+    """Propose a fresh crop for an unreadable numeric literal with verified glyph ownership."""
+    if (lexical_status not in ("AMBIGUOUS","INVALID") or observation.status!="READ"
+            or observation.input_sha256!=raster.sha256 or observation.region.page!=raster.page
+            or observation.region.space.space_id!=raster.source_space
+            or not raster.source_coverage.contains(observation.region.bbox)
+            or image.size!=(raster.width,raster.height)):
+        return None
+    bounds=detached_rule_crop(image,observation.raw_text or "",symbols)
+    if bounds is not None and ocr_recovery_action("geometry",geometry_verified=True,inputs_current=True)=="RENDER_PROVED_REGION":
+        return bounds
+    return None
 
 
 class ScopedNativeRecovery:
@@ -171,6 +205,9 @@ class ScopedOcrRecovery:
                               "OCR_WORKER_CANCELLED","RESOURCE_BUSY","DEADLINE_EXCEEDED",
                               "OCR_PERMIT_NOT_CURRENT","OCR_PERMIT_SCOPE","OCR_INFERENCE_AUTHORIZATION_DENIED",
                               "OCR_WORKER_RUNTIME_CODE_PIN_MISMATCH"}:
+                if error.code in {"OCR_WORKER_TIMED_OUT","PARENT_DEADLINE_EXPIRED","DEADLINE_EXCEEDED"}:
+                    ledger.trace.append(dict(event="OCR_RECOVERY_DECISION",issue="runtime_timeout",
+                        action=ocr_recovery_action("runtime_timeout"),reason=error.code))
                 return RecoveryResult("UNRESOLVED",error.code)
             if ledger.is_set():
                 raise ContractError("RUN_CANCELLED_OR_TERMINAL") from error

@@ -47,10 +47,12 @@ def pin_manifest(store, ctx, requirements, availability, *, entity, scope, cutof
     selected=eligible_availability(availability,cutoff,selection,knowledge_basis)
     profile_hash=fingerprint(profile.model_dump(mode="json"))
     reported=getattr(store,"as_reported",None)
+    joint=getattr(store,"joint_reported",None)
     releases=[]
     for record in selected:
         body,regions=store.analytics_snapshot(ctx,record.snapshot)
-        policy,template=(reported.output_policy,reported.template) if reported else (POLICY,TEMPLATE)
+        approval=reported or (store.reported_approval(record.snapshot) if joint else None)
+        policy,template=(approval.output_policy,approval.template) if approval else (POLICY,TEMPLATE)
         if (body["numeric_profile_sha256"]!=profile_hash or body["policy"]!=policy or body["template"]!=template):
             raise ContractError("ANALYTICS_SNAPSHOT_POLICY")
         releases.append((record.snapshot,body,regions))
@@ -74,7 +76,7 @@ def pin_manifest(store, ctx, requirements, availability, *, entity, scope, cutof
                 if (row["concept"]!=requirement.concept or row["entity"]!=entity or binding["period"]!=period
                         or binding["scope"]!=scope):
                     continue
-                known=(binding["state"]=="RESOLVED" or reported and row.get("reporting")==body["reporting"]
+                known=(binding["state"]=="RESOLVED" or (reported or joint) and row.get("reporting")==body["reporting"]
                     and binding["state"]=="AMBIGUOUS" and binding["ambiguities"]==["precision"])
                 if (row["grade"] not in ("A","B") or not known or binding["measure"]!="amount"
                         or binding["source"]!=ref.source.model_dump(mode="json")):
@@ -86,7 +88,7 @@ def pin_manifest(store, ctx, requirements, availability, *, entity, scope, cutof
                     multiplier=binding["unit_multiplier"],basis=binding["basis"],role=binding["row_role"],
                     precision=binding["precision"],value=value.model_dump(mode="json"),grade=row["grade"],
                     region=regions[row["candidate_id"]],support=row["support_sha256"]) |
-                    ({"reporting":row["reporting"]} if reported else {}))
+                    ({"reporting":row["reporting"]} if reported or joint else {}))
         if len(matches)==1 and not blocked:
             facts.append(matches[0])
         else:
@@ -98,8 +100,8 @@ def pin_manifest(store, ctx, requirements, availability, *, entity, scope, cutof
         unresolved=unresolved,template_sha256=template,rules_sha256=rules,profile_sha256=profile_hash,
         definitions_sha256=definitions_sha256)
     # JSON-bound geometry normalizes coordinates to floats before the pin is computed.
-    if reported:
-        canonical["reporting"]=reported.cells[0].reporting.model_dump(mode="json")
+    if reported or joint:
+        canonical["reporting"]=(reported.cells[0].reporting if reported else joint.reporting).model_dump(mode="json")
         manifest_type=AsReportedSnapshotManifest
     elif any(isinstance(record.snapshot,PublicDevSnapshotRef) for record in selected):
         if not all(isinstance(record.snapshot,PublicDevSnapshotRef) for record in selected):

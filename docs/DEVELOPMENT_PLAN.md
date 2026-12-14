@@ -1,6 +1,6 @@
 # Development roadmap — milestones và Definition of Done
 
-**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 28/11/2026 · **Trạng thái:** M0 accepted theo điều kiện owner; M1 condition MET cho controlled M2; M2 partial/full exit BLOCKED; future milestones chưa thực hiện.
 
 ## 20. Lộ trình xây dựng FinAgent
 
@@ -13,7 +13,7 @@ Không viết toàn bộ module rồi mới nối. Tạo đường chạy tối 
 | Milestone | Nội dung và deliverables | Exit gate (dev, không phải KPI tổng quát) |
 |---|---|---|
 | M0 Project Foundation | M0.01 design resolution; M0.02 environment; M0.03 minimal executable contracts; M0.04 threat/rights/fixture protocol | Owner nghiệm thu scope thực; offline contract/registry/import checks, reproducible lock, no data loss; AST chỉ khi có actual consumer, future schemas draft |
-| M1 Vertical slice native | Safe ingestion, local blob, document/page route, PDFium/pdfplumber, number normalization, simple table/metadata, template fixture, provenance/crop | Native sample + synthetic edge cases round-trip, errors typed; scan route recognized not pretended OCR |
+| M1 Vertical slice native | Safe ingestion, local blob, document/page route, PDFium/Pillow, number normalization, simple table/metadata, template fixture, provenance/crop | Native sample + synthetic edge cases round-trip, errors typed; scan route recognized not pretended OCR |
 | M2 OCR-on-OCR MVP | Paddle mobile, Tesseract adapters, OCR registry/lineage, cell batching, geometry, worker isolation, baseline resource profiler | Real offline smoke per adapter, independent numeric reading tests, conflict/dash/sign handling, no raw egress; no full benchmark claim |
 | M3 Financial understanding | Atomic publish/outbox bắt buộc tại M3; B01/B02/B03 mappings, period/unit/scope, S8 rules, repair candidates, review API/CLI, append-only store/publish, snapshot | Fixture/real dev checked cases, mutations and missing/block semantics, store atomic; review trace; no auto-gold |
 | M4 Analytics + retrieval | 15 ratio, variants, Piotroski/trend, applicability, BM25/structured retrieval, local evidence, B09 support incrementally | Exact manual/fixture oracles, kernel pure, scope/period filters, provenance; Assessment gated |
@@ -221,3 +221,61 @@ Owner “M0 ACCEPTANCE & M1 NATIVE DOCUMENT INTELLIGENCE IMPLEMENTATION” cho c
 [Implementation report](../artifacts/native/M1_IMPLEMENTATION_REPORT.md), [gate](../artifacts/native/QUALITY_GATE.json), [resource profile](../artifacts/native/RESOURCE_PROFILE.json), [schema manifest](../schemas/manifest.json) và PROGRESS ghi observed evidence. Handoff đề xuất owner review controlled M1, không tự nghiệm thu; M0 acceptance không approve toàn schemas/ADR-0002/model/policy/production.
 
 Real input NO_GO tới approved unsynced storage + rights/current auth/derivative controls + actual restricted identity/FS/network enforcement. M2 execution NO_GO trong assignment này; bước sau chỉ khi owner giao, review native handoff subset và model/dependency/engine rights/qualification. Không tự tải models hoặc chuyển milestone.
+
+### P.6 Controlled M1 acceptance và M2 assignment (28/11/2026)
+
+Owner đã giao “CONTROLLED M1 ACCEPTANCE & M2 OCR-ON-OCR MVP IMPLEMENTATION”, thay scope hạn chế M2 của historical P.5. [Preflight](../artifacts/ocr/M1_CONDITION.json) xác nhận HEAD baseline,236 PASS/0 fail/error/skip, source/artifact/fixture integrity và mandatory handoff checks. M1 condition **MET trong controlled synthetic scope theo chính conditional authority của owner**; không agent tự phê duyệt full M1/schemas/ADR-0002. M0/M1 artifacts được snapshot và bảo toàn; rerun M2 ghi artifacts/ocr.
+
+| Work item | Scope được giao / handoff hiện tại |
+|---|---|
+| M2.01 | Committed native→fresh bound OCR task, registry candidate và actual Paddle adapter source; SDK inference BLOCKED do execution/installation chưa approve, dictionary tiếng Việt chưa đủ qualification |
+| M2.02 | Tesseract vie/eng adapter source, typed cell batch/lexical/support conflicts; actual bundled runtime version/inference NOT_RUN, no fake readings hoặc independent eligibility |
+| M2.03 | Single local sequential budget/lease ledger, Windows worker/fence/timeout/cancel/bounded allocation/cleanup và profiler; model cold/warm và aggregate resource calibration BLOCKED |
+
+Acceptance dùng existing regressions + M2 tampered bytes/source/geometry/parent/rights/deadline/IDs/lineage/resource/fault tests. Quality gate không auto-install, không hạ fail_under80 hoặc thay oracle để xanh. [20 OCR inputs](../tests/fixtures/ocr/manifest.json) là10 authored image/PDF pairs với literal oracle riêng, gồm Việt/sign/code/mark/noise/partial, không Gold/holdout và chưa chạy engine. Existing16 native PDFs giữ nguyên; hidden-no-image ambiguous thêm bằng temporary independent fixture, explicit review hợp lệ.
+
+Owner reply chỉ **acquisition-only direct artifacts trong proposal, chưa cài/chạy**. License/weights/dictionary/transitive dependency review không được suy thành execution rights. Candidate controlled qualification smoke dùng exact reviewed assets + explicit current owner permit trên bounded synthetic worker; không cần tự gán production qualified để chạy smoke. Production dispatcher vẫn cần QualificationVerifier và approved record. Thiếu gate chỉ chặn phần phụ thuộc; independent source/tests/profile vẫn làm trong scope.
+
+Exit §20.2/M2.01 vẫn cần **actual offline engine smoke mỗi adapter**, không thay bằng payload test hoặc unavailable worker. Full M2 exit hiện **BLOCKED**, không controlled exception tự động; owner quyết định riêng nếu chấp nhận partial scope. Real/untrusted smoke nếu cần vẫn BLOCKED theo SECURITY S.5/S.10. Không M3, mapping/validation/admission, DB transactions, Kernel/Agent/benchmark/Office hoặc advanced models trong M2; M0–M9 không đổi. [Report](../artifacts/ocr/M2_IMPLEMENTATION_REPORT.md) có từng gate và quyết định tiếp theo.
+
+#### P.6.1 Capability routing - PROPOSED acceptance adjustment, pending owner
+
+Owner authorized capability-scoped experiments and exact bundle conditional execution, not a full M2 scope exception. Actual Paddle/Tesseract inference, same-cell comparisons, bounded PSM10 recovery, aggregate accounting and offline recreation are recorded in the existing M2 report. P.6's no-inference table above is historical acquisition handoff. Current fixtures:30 inputs/15 image-PDF pairs; original20 bytes/10 literal oracles are preserved; tiny authored extensions are not Gold/holdout.
+
+Proposal: qualify primary Paddle by tested numeric/code/detection capability; Vietnamese semantics may use native/Tesseract observations with unresolved context retained. Full Vietnamese primary criterion and real-report smoke require explicit owner scope exceptions if accepting a controlled exit. Section20.2/full DoD is unchanged: Paddle zero/dash failures, missing en-dash repertoire, partial RSS/security/qualification gates remain BLOCKED/PARTIAL. Agreement is not admission and does not relax F.6. Model qualification, schema review and owner milestone acceptance are separate; no M3.
+
+### M3 controlled implementation handoff (28/11/2026)
+
+Owner đã duyệt ngoại lệ phát triển sau đề xuất M2 ở trên và giao riêng M3.01–M3.03. Dòng thực thi synthetic kết thúc tại snapshot/outbox có revision pin. Full DoD M3 vẫn yêu cầu real-dev checked cases ở §20. Quyết định và giới hạn nguồn thật nằm trong [ASSUMPTIONS §7.4](ASSUMPTIONS.md). [Bằng chứng theo work item](../artifacts/m3/M3_IMPLEMENTATION_REPORT.md)
+
+### M4 controlled implementation handoff (28/11/2026)
+
+Owner đã nghiệm thu M3 synthetic và giao M4.01–M4.03 theo ASSUMPTIONS §7.5. M4 dùng manifest ghim snapshot, Ratio Kernel thuần, partial Piotroski và Trend, Assessment gate và outbox projection cho local retrieval. [Bằng chứng theo work item](../artifacts/m4/M4_IMPLEMENTATION_REPORT.md)
+
+### M5 controlled implementation handoff (29/11/2026)
+
+Owner đã nghiệm thu M4 synthetic và giao M5.01–M5.03 theo ASSUMPTIONS §7.6. Local Agent nhận typed selection, gọi các M3/M4 tools được cấp quyền và ghi receipt sau verify. [Bằng chứng theo work item](../artifacts/m5/M5_IMPLEMENTATION_REPORT.md)
+
+### M6 controlled implementation handoff (29/11/2026)
+
+Owner đã nghiệm thu M5 controlled synthetic. M5 §20.2 MET trong local Agent Core scope qua kiểm sink JSON và receipt delivery. M6 giữ paired B3/B4, measured resource accounting và scoped recovery ở synthetic scope. M6.03 optional model vẫn disabled. [Báo cáo M6](../artifacts/m6/M6_IMPLEMENTATION_REPORT.md)
+
+### Public development sequence
+
+[Owner §7.15](ASSUMPTIONS.md#715-owner-decision--public-development-trước-private-production-03122026) ưu tiên phát triển trên public data có quyền phù hợp. Lộ trình theo thứ tự: native reports → hybrid → scanned → adaptive OCR recovery → financial reasoning và analytics → autonomous tool selection và evidence verification → tối ưu tài nguyên theo defect đã đo → independent M8 benchmark. Giữ scope synthetic đã được giao cho các kiểm thử độc lập hiện có. Gold corpus lớn đợi Core đủ năng lực. Giữ M0–M9, DoD và private production requirements trong roadmap.
+
+#### Pilot public native-only đề xuất
+
+1. **Chọn một nguồn.** Giữ ứng viên Owner đã chọn ở §7.14: BCTC hợp nhất HPG 2025 sau kiểm toán, đúng mục công bố issuer **27/03/2026**, một PDF/revision. Scope đề xuất là B01/B02, hai cột in, `debt_ratio` và `gross_margin`, OCR budget 0, local-only. Điều khoản issuer giới hạn việc xem/trích xuất/tải/chia sẻ theo mục đích cá nhân và phi thương mại và yêu cầu attribution. Gate A còn `PENDING` cho mục đích và người sử dụng của FinAgent, cùng các derivative. Cần căn cứ quyền rõ hoặc phép bằng văn bản cho phạm vi chưa được bao phủ. [Danh mục HPG](https://www.hoaphat.com.vn/quan-he-co-dong/bao-cao-tai-chinh) · [Điều khoản HPG](https://www.hoaphat.com.vn/trang/dieu-khoan-su-dung.html)
+2. **Ứng viên thay thế nếu không xác lập được quyền HPG.** Sàng lọc báo cáo tài chính hợp nhất VAS đã kiểm toán của Vinamilk cho năm kết thúc 31/12/2024. Đây là ứng viên doanh nghiệp Việt Nam để xem xét các bảng cân đối và kết quả kinh doanh tương ứng; quyền FinAgent, bản issuer đầy đủ, exact revision/SHA và native eligibility vẫn cần xác minh trước mọi xử lý. UKEF là tham chiếu FReM đã từng đề xuất. Pilot này vẫn theo scope doanh nghiệp Việt Nam đến khi Owner và expert quyết định khác. [Công bố VAS của Vinamilk](https://www.vinamilk.com.vn/bao-cao-thuong-nien/bao-cao/2024/doc/en/bctc-vas.pdf#page=1)
+3. **Thu nhận có kiểm soát sau grant riêng.** Chốt căn cứ quyền và một approved local unsynced quarantine ở Gate A/B trước khi nhận. Broker/operator được chỉ định thu đúng attachment từ nguồn issuer chính thức, ghi disclosure URI, final URL/redirect, revision, tên file, length, thời điểm, SHA-256, rights/attribution/retention và allowed derivatives. Hash trước mọi dispatch; khác hash hoặc revision thì dừng và review. Lượt quyết định hiện tại chỉ xem metadata/terms. Original bytes, SHA-256 và native eligibility của hai ứng viên chưa xác minh.
+4. **Qualification kỹ thuật sau Gate C.** Chỉ khi có evidence isolation của native worker/descendant và grant inspection đúng hash/revision, xác minh native coverage, provenance, page/region, unit/scope/period và các dấu hiệu hybrid/scan. Bất kỳ `HYBRID`, `SCANNED`, `AMBIGUOUS` hoặc thiếu coverage đều đi typed unavailable/review, không bật OCR fallback trong pilot đầu. Technical inspection không cấp admission, publish hoặc verified delivery.
+5. **Full pilot sau A–F và G.** Expert duyệt template, numeric profile và exact dependency closure cho hai metric nếu applicable, rồi reviewer độc lập khóa dev oracle có source hash và page/region. Chỉ mở native-only financial pilot sau approval riêng Gate G cho exact source/revision/policy, bounds, người dùng, phép xử lý và sinks. Chạy một đường qua cùng F.6 → store → Kernel/Retrieval → Agent/Final Verifier. Điều kiện thiếu bằng chứng, quyền bị thu hồi hoặc invariant không đạt phải dừng hoặc trả verified abstention. Nguồn dev, revisions, bản trùng gần và derivatives bị loại khỏi M8 holdout. [S.15](SECURITY_POLICY.md#s15-execution-profiles-và-phạm-vi-áp-dụng-gate) · [Oracle và holdout](EVALUATION_DESIGN.md)
+
+#### Capability-first slice và phần triển khai thật còn chờ
+
+Slice hiện tại thực thi qua policy server-side `public-development-fixture-v1`, một authored synthetic source và cùng native→F.6→store→Kernel/Retrieval→Agent/Verifier. Giữ `SnapshotRef.namespace=controlled-synthetic-m3` cho fixture; pin policy trong snapshot và receipt để cô lập grant. 63 schema snapshots và wire behavior synthetic được giữ. Native-only với OCR budget 0 và local verified JSON là scope duy nhất. Các công việc mở workload thật dưới đây cần assignment riêng.
+
+- Default deny và giữ synthetic baseline. Dùng ports/config hiện có ở bootstrap để cấp exact source/hash/revision, approved runtime, root, authorization, route và quotas. Chỉ thay synthetic fence ở đúng call path của pilot. [Catalog](../src/finagent/local_store.py#L130) · [Native worker](../src/finagent/windows_worker.py)
+- Trong cùng store, ràng buộc approved root, tenant/source/revision, operation và expiry. Review compatibility delta cho namespace đang literal synthetic trước real publication. Giữ atomic publication/outbox, current authorization trong mọi read/sink và synthetic snapshot format/history. [Store](../src/finagent/financial_store.py#L61) · [SnapshotRef](../src/finagent/contracts/publication.py#L8)
+- Bind exact approved template/rules/metric manifest vào Kernel và LocalAgent hiện có. Reuse toàn bộ F.6, numeric/dependency checks, Retrieval, Verifier và receipt. Targeted tests cho wrong hash/revision, stale grants, deny network/FS thật, route không đủ coverage, dependency missing, verified abstain và receipt replay. Không thêm model/dependency khi chưa có defect đã đo và quyền tương ứng. [Kernel](../src/finagent/financial_kernel.py#L96) · [Agent](../src/finagent/agent_core.py#L237) · [F.6](FINANCIAL_KERNEL_DESIGN.md)

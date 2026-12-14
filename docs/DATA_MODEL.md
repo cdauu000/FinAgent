@@ -1,6 +1,6 @@
 # Canonical Data Model, evidence lineage và persistence
 
-**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 28/11/2026 · **Trạng thái:** consumed M0/M1/M2 subset IMPLEMENTED_UNREVIEWED; future business schemas draft, chưa freeze/owner approval toàn catalog.
 
 ## 10. Canonical Data Model và storage
 
@@ -172,6 +172,12 @@ Trước thực thi một numeric boundary phải resolve profile version/hash v
 
 ### D.7 MultiPeriodSnapshotManifest
 
+M4 synthetic dùng `MultiPeriodSnapshotManifest` draft để ghim yêu cầu concept/kỳ, exact snapshot, fact và chứng cứ ngày công bố/hiệu lực/ingest từ catalog synthetic đã cấu hình. Selection theo cutoff hỗ trợ chuỗi restatement có relation khai báo. Record thiếu publication date chỉ dùng với ingestion basis ghi rõ. Kernel dùng ngày mở trực tiếp trong admitted fact. Trường hợp nối ngày mở cần evidence riêng cho từng fact sẽ trả thiếu input trong subset này. [M4 implementation](../artifacts/m4/M4_IMPLEMENTATION_REPORT.md)
+
+Trong M3 synthetic, `FinancialStore.publish` nhận job ID đã commit và expected revision. Một transaction SQLite ghi revision gồm canonical body, evidence/issue/rule records và outbox. `SnapshotRef` là pin của một source revision trong namespace controlled-synthetic-m3. Consumer đọc theo pin với quyền hiện tại; reviewer đọc quarantine qua `inspect`. Tombstone chặn đọc lại các revision cũ. Opaque source ID khác nhau được giữ riêng cho tới khi có chứng cứ quan hệ restatement. Selector theo cutoff và manifest nhiều kỳ thuộc consumer M4.
+
+Fixture B01 authored kiểm chứng `PublicDevSnapshotRef` và `PublicDevSnapshotManifest` draft với namespace `public-development-m3` và SQLite riêng. Trusted host ghim parent, cặp checkpoint, registry, kỳ và các fingerprint tài chính. Publication và read kiểm quyền hiện hành, checkpoint và pin. F.6 đánh giá mọi dependency B003 trong từng kỳ được cấp quyền. Các draft namespace synthetic lịch sử giữ nguyên byte. OCR inspection của PDF thật vẫn cần luồng commit và policy admission đủ thẩm quyền.
+
 `CanonicalSnapshot` là đơn vị admitted revision; `MultiPeriodSnapshotManifest` là đầu vào duy nhất của phân tích nhiều kỳ. Manifest immutable gồm tenant/entity/scope, required concepts/periods, selected snapshot+statement+fact revisions, source hashes, source publication/effective/ingested-at evidence, knowledge cutoff, selection-policy/version, template/rule/definition/numeric-profile hashes, bridges, missing/conflicts và canonical manifest hash.
 
 Selection hỗ trợ explicit-original, explicit-revision hoặc latest-restatement-known-at-cutoff **chỉ khi policy đó được chọn và revision relation có evidence**. Không latest-wins theo upload time. Mỗi revision phải có source availability trước cutoff; unknown publication time không được dùng để khẳng định lịch sử as-of, chỉ có thể chọn theo ingestion cutoff với nhãn giới hạn đó. Revision so sánh trong báo cáo mới giữ nguồn riêng, không ghi đè báo cáo cũ. Conflicting eligible revisions không có selection decision → unavailable; không ghép các ô thuận lợi từ nhiều bản. Fiscal calendar, interval, scope, measure, basis phải compatible; Jan1/Dec31 bridge phải per-fact có evidence/policy, không tự alias dates.
@@ -227,8 +233,37 @@ M0 conditional acceptance đã được xác nhận lại bằng [M0_ACCEPTANCE]
 | Tables/context | Geometry anchors/gaps → stable positional row/column/cell IDs, duplicate/no-code rows giữ riêng, evidence-backed ContextBinding AMBIGUOUS. Entity/period/scope/unit/measure/header/footer là UNRESOLVED candidates |
 | OCR boundary | Exact source/page/region + composed raster hash/dimensions/coverage/affine + attempt/context/budget/reasons/capabilities → OcrRequirement NEEDS_OCR, engine_available=false. Chưa là selected-engine OcrTask và không OCR observation/fact |
 
+**Native window cho As-Reported.** Kiểu IPC riêng `NativeWindowRequest` ghim cửa sổ theo trang vật lý vào exact source và ngân sách hiện hành. `NativeWindowResult` giữ tổng số trang của PDF gốc, phạm vi đã xử lý và provenance của từng raster. Chỉ workflow gắn với catalog và grant của cửa sổ có thể commit hoặc đọc lại checkpoint này. Financial admission vẫn do F.6 quyết định. Kiểu IPC full-document và draft snapshot cũ không đổi. [Kiểu dữ liệu và validator](../src/finagent/contracts/native.py) · [Commit và recheck](../src/finagent/native_service.py)
+
 Amount/count normalizer hiện chỉ nhận integer source units; fractional integer measure, per-share và unknown role không tự chuyển thành tiền. Ratio giữ decimal scale; percent chia100 bằng digit arithmetic. Leading zeros của statement code/note/date/duration/metadata giữ nguyên; role candidates không tự chọn semantic role. Precision mặc định unknown; số chữ số không chứng minh rounded/exact source precision. Dash/blank/missing/unreadable không thành0.
+
+**As-Reported B01 v1.0.** ContextBinding giữ precision trước khi trình bày ở `unknown`. `AsReportedCell` đòi đúng source region, code, kỳ, scope, currency, scale và bằng chứng cho các trường khác. Disclosure lưu basis `as-reported` và version riêng. Display increment chỉ có khi positive và đi cùng nguồn chứng minh. Exact normalized value của số in đi qua F.6 theo scope As-Reported và được gắn vào snapshot, tính toán và receipt. [Kiểu dữ liệu có consumer](../src/finagent/contracts/analytics.py) · [Quyết định Owner](ASSUMPTIONS.md#733-owner-acceptance--baseline-482-pass-và-as-reported-public-dev)
+
+**Bằng chứng ký tự trong Public DEV.** `SymbolProof` là kiểu kiểm chứng nội bộ. Proof giữ riêng literal gốc và literal tái dựng cùng reading ID, lineage, cell, composed raster, ký tự theo thứ tự, hộp, baseline, khoảng ghép, phiên bản thuật toán và kết quả chuẩn hóa. F.6 preflight mở lại checkpoint và pixel đã ghim, kiểm sở hữu ô và mực trong hộp rồi tái dựng trước khi đối chiếu reader độc lập. Publication vẫn cần exact implementation pins, policy và quyền riêng. [Proof type](../src/finagent/symbol_evidence.py) · [F.6 preflight](../src/finagent/financial_validation.py)
 
 Actual render transform dùng CropBox/rotation mà PDFium đọc được và kích thước bitmap thực; đối chiếu FPDF_DeviceToPage trong 8 float32 relative eps của source coordinates, nhưng từ chối nếu envelope vượt0,01 pixel. Test oracle hình học độc lập kiểm transform ở1e-8; pixel crop làm tròn outward tối đa1 pixel mỗi edge và record actual coverage/parent hash. Requested DPI nằm trong NativeLimits; RasterProvenance.render_dpi_x/y ghi effective sampling từ actual dimensions. Embedded DPI không rõ → null; image placement PPI là field riêng, không optical-detail/independence proof.
 
 [Implementation report](../artifacts/native/M1_IMPLEMENTATION_REPORT.md), [tests](../tests/test_native_pdf.py) và [profile](../artifacts/native/RESOURCE_PROFILE.json) chỉ chứng minh controlled synthetic scope. Financial admission/Mapping/Kernel, full semantic resolver và real financial accuracy chưa triển khai.
+
+### D.11 M2 consumed boundary delta — IMPLEMENTED_UNREVIEWED
+
+Chỉ extend existing OCR contracts cho actual [coordinator/adapter/worker](../src/finagent/ocr_coordinator.py), không freeze catalog hoặc tạo financial schema. Tổng55 snapshots v0.1.0 trong catalog hiện có; tất cả owner_approval_ref=null theo ADR-0002. Tái sinh snapshot vì nested schema tham chiếu thay đổi không đồng nghĩa review/freeze mọi contract.
+
+| Existing boundary / consumed DTO | Delta và compatibility rationale |
+|---|---|
+| OcrItem | Optional input_raster/input_variant paired, exact page/source space/coverage; role/locale paired và explicit. Legacy unbound draft task vẫn parse; actual M2 dispatch bắt buộc bound inputs |
+| OcrTask | Optional complete parent_attempt/parent_result_sha256/parent_job_revision trio; child task/attempt mới, task_id=attempt.task_id. Không reuse native attempt hoặc kéo dài authorized parent deadline |
+| OcrObservation | Optional input_sha256; bound task bắt buộc exact variant hash. Raw/status giữ riêng, raw confidence không admission probability; batch exact unique item set, không dựa thứ tự |
+| OcrInstalledFile/OcrInstallation | Server-owned relative asset path/hash/length/artifact binding, exact package/runtime versions và registry digest. Dùng để kiểm installation trước SDK import; không là qualification approval |
+| OcrDispatch/OcrWorkerResponse | Fixed private JSON transport của existing OcrAdapter.read, không public API thứ hai. Dispatch gồm committed parent/task/lease/context/registry/installation ID; response gồm dispatch hash/attempt/typed status/result hoặc safe error/inference flag |
+| JobRecord | Draft stage enum thêm OCR cho actual checkpoint consumer. Đây là closed-enum wire delta, cần selective owner review trước freeze; không gọi additive-safe với frozen consumer |
+
+OcrTask/Observation additions là optional để giữ M0/M1 draft callers, nhưng bound input validation chặt hơn ở actual M2 path. Chưa frozen predecessor hoặc persisted production data cần migration; không tự duyệt meanings hay version major policy. Selective review gồm OCR task/item/observation/batch, JobRecord và4 consumed private DTOs, không51 công việc mới. Future admission/transactions/Kernel/Agent contracts giữ DRAFT.
+
+Source PNG được kiểm hash cả dispatch và consumption, dimensions/transform/coverage có provenance; per-input immutable bytes và model asset read handles bảo vệ call khỏi concurrent write/delete. Clean giữ parent lineage, không ghi đè Raw. Crop edge cancellation roundoff chỉ snap trong32 ULP theo source-frame magnitude trước intersect; actual outward pixel coverage vẫn được giữ. Temp stat race với atomic child unlink xử lý FileNotFoundError, không bỏ qua I/O lỗi khác. [Tests](../tests/test_m2_coordinator.py) và [gate](../artifacts/ocr/QUALITY_GATE.json) ghi actual synthetic proof, không financial truth.
+
+Native/OCR supervisors kiểm absolute deadline sau OS tree drain trước nhận result. Nếu CPU guard và wall deadline cùng polling turn, expired deadline outcome là TIMED_OUT, supervisor_stop_trigger giữ nguyên lý do vật lý; không đổi old timeout oracle hoặc nới CPU/resource limit. Đây là targeted worker race fix từ reproducibility failure, không financial policy delta.
+
+CT1/CT2 reuse cùng ContextBinding; M2 unresolved nếu thiếu structure/semantic evidence. Explicit role/locale normalization chỉ tạo lexical candidates; support sets gắn đúng candidate/source/region/context, giữ conflicting signs và ancestry/cache origin. Same weights/Raw-Clean/rerun không independent vote; metadata khác roots không chứng minh statistical independence. admitted=false; admission authority duy nhất vẫn FINANCIAL F.6, chưa implement trong M2.
+
+Capability-scoped qualification delta (28/11/2026): OcrInstallation.packages now uses bounded exact distribution-version strings (128 characters, map32 retained), because actual OpenCV4.10.0.84 and post-release versions are not SemVer. The full65-package lock is verified separately. Optional tesseract_psm accepts6/7/10/13 only on that adapter; legacy region6/cell7 defaults remain. Optional OcrObservation.detected_regions maps actual Paddle polygons into the same authorized source page/space/item. Raw/status/admission meanings are unchanged; frozen strict consumers may reject added fields, so selective compatibility review is still required. All55 snapshots remain v0.1.0 IMPLEMENTED_UNREVIEWED. Consumers: ocr_adapters/ocr_worker; tests: test_m2_adapters/test_m2_bindings. Actual checkpoint comparison exposed missing reasons on UNREADABLE normalization; regression now preserves raw and typed UNREADABLE even for raw zero/dash, without numeric reinterpretation.

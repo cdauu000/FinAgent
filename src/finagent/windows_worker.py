@@ -20,7 +20,7 @@ import uuid
 
 from .contracts.base import ContractError
 from .contracts.native import WorkerRequest, WorkerResponse
-from .local_store import SyntheticCatalog, atomic_write, digest, read_bounded, strict_json, workspace_bytes
+from .local_store import SyntheticCatalog, atomic_write, digest, read_bounded, retry_windows_file_operation, strict_json, workspace_bytes
 from .public_development import require_profile
 
 
@@ -314,7 +314,13 @@ class NativeWorker:
         # Only an explicitly supplied, server-generated attempt under this configured root.
         resolved=directory.resolve(strict=True)
         if resolved.parent!=self.root or not resolved.name.startswith("attempt-") or directory.is_symlink():raise ContractError("UNSAFE_PURGE_PATH")
-        shutil.rmtree(resolved)
+
+        def retry_locked_entry(operation,path,error):
+            if not isinstance(error,PermissionError) or getattr(error,"winerror",None) not in (32,33):
+                raise error
+            retry_windows_file_operation(operation,path)
+
+        shutil.rmtree(resolved,onexc=retry_locked_entry)
 
 
 class TreeRssProfile:

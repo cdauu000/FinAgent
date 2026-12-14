@@ -1,6 +1,6 @@
 """Vietnamese consolidated B 01–DN/HN layout for observation and mapping."""
 import re
-from datetime import date,datetime
+from datetime import date,datetime,timedelta
 
 from .contracts.base import ContractError
 
@@ -176,6 +176,155 @@ def annual_flow_columns(lines, region, first_value_row):
     return dict(statement="B"+form[1],scope="consolidated",current_endpoint=endpoint,prior_endpoint=None,
                 current_year=year,prior_year=int(right[0]),columns=("current","prior"),explicit_years=True,
                 currency="VND",continuation="TIEP THEO" in text,evidence=evidence)
+
+
+def interim_cash_flow_columns(lines,region,first_value_row):
+    """Resolve only the two cumulative B03 leaves supported by a dated caption and printed year labels."""
+    from .contracts.context import FlowPeriod
+
+    header=lines[:first_value_row]
+    labels=[folded(" ".join(w[0] for w in line)) for line in header]
+    titles=[(i,line) for i,line in enumerate(labels) if "BAO CAO LUU CHUYEN TIEN TE HOP NHAT" in line]
+    if len(titles)!=1:
+        return dict(status="B03_TITLE_SCOPE_UNRESOLVED")
+    title_index,title=titles[0]
+    captions=[]
+    for index,label in enumerate(labels[title_index+1:],title_index+1):
+        match=re.search(r"\bCHO GIAI DOAN TU (\d{1,2}/\d{1,2}/20\d{2}) DEN (\d{1,2}/\d{1,2}/20\d{2})\b",label)
+        if match:
+            captions.append((index,match.groups()))
+    if len(captions)!=1:
+        return dict(status="B03_INTERVAL_CAPTION_UNRESOLVED")
+    caption,(start_text,end_text)=captions[0]
+    try:
+        start,end=(datetime.strptime(raw,"%d/%m/%Y").date() for raw in (start_text,end_text))
+    except ValueError:
+        return dict(status="B03_INTERVAL_CAPTION_UNRESOLVED")
+    if (start!=date(end.year,1,1) or end.month>=12 or end+timedelta(days=1)!=date(end.year,end.month+1,1)):
+        return dict(status="B03_INTERIM_CALENDAR_UNRESOLVED")
+    words=[w for group in header[caption+1:] for w in group]
+    evidence=dict(caption=line_region(region,[w[1] for w in header[caption]],"cash-flow-interval").model_dump(mode="json"),
+                  title=line_region(region,[w[1] for w in header[title_index]],"cash-flow-title").model_dump(mode="json"))
+    context=dict(caption_range=[start.isoformat(),end.isoformat()],scope="consolidated",statement="B03",
+                 continuation="TIEP THEO" in title,evidence=evidence)
+    if any(re.search(r"\b(?:NGHIN|NGAN|TRIEU|TY)\s+(?:DONG|VND)\b",label) for label in labels):
+        return context|dict(status="B03_SCALED_UNIT_UNRESOLVED")
+    units=sorted((w for w in words if folded(w[0])=="VND"),key=lambda w:w[2])
+    if len(units)!=2:
+        return context|dict(status="B03_COLUMN_UNITS_UNRESOLVED")
+    centers=[(w[2]+w[3])/2 for w in units]
+    spacing=centers[1]-centers[0]
+    if spacing<=max(w[3]-w[2] for w in units)*2:
+        return context|dict(status="B03_LEAF_OWNERSHIP_UNRESOLVED")
+    leaves=[]
+    for index,center in enumerate(centers):
+        side=[w for w in words if abs((w[2]+w[3])/2-center)<=spacing*.47]
+        years=[w for w in side if re.fullmatch(r"20\d{2}",w[0])]
+        hits=[]
+        for line in header[caption+1:]:
+            block=[w for w in line if w in side]
+            label=folded(" ".join(w[0] for w in block))
+            duration=re.search(r"\b(\d{1,2}) THANG NAM (20\d{2})\b",label)
+            if duration:
+                hits.append((tuple(map(int,duration.groups())),block))
+        expected=end.year-index
+        if (len(years)>1 or any(int(word[0])!=expected for word in years) or len(hits)>1
+                or any(parsed!=(end.month,expected) for parsed,_ in hits)
+                or index==1 and not hits):
+            return context|dict(status="B03_LEAF_PERIOD_UNRESOLVED",column=index)
+        period=FlowPeriod(start=date(expected,1,1),end=date(expected,end.month+1,1)-timedelta(days=1),
+                          period_type="ytd",fiscal_year=expected,months=end.month)
+        ownership=hits[0][1] if hits else years
+        leaf=line_region(region,[w[1] for w in ownership],f"cash-flow-leaf-{index}") if ownership else None
+        if leaf and leaf.bbox==units[index][1].bbox:
+            return context|dict(status="B03_LEAF_UNIT_REGION_COLLISION",column=index)
+        leaves.append(dict(period=period.model_dump(mode="json"),column_role="comparative" if index else "current",
+            x=center,leaf=leaf.model_dump(mode="json") if leaf else None,
+            unit=units[index][1].model_dump(mode="json"),currency="VND",unit_multiplier="1",
+            reporting_variant=None,year_printed_on_leaf=bool(years),
+            calendar_support="PRINTED_DURATION" if hits else "DATED_CAPTION_WITH_COLUMN_UNIT_ANCHOR"))
+    return context|dict(status="INTERIM_COLUMN_CANDIDATES",columns=leaves)
+
+
+INTERIM_BRIDGE_ROWS={
+    "01":("ProfitBeforeTax",("LOI NHUAN LO TRUOC THUE","LOI NHUAN TRUOC THUE")),
+    "02":("DepreciationAndAllocation",("KHAU HAO VA PHAN BO",)),
+    "09":("OperatingReceivablesMovement",("BIEN DONG CAC KHOAN PHAI THU","TANG GIAM CAC KHOAN PHAI THU")),
+    "10":("InventoryAndBiologicalAssetsMovement",("BIEN DONG HANG TON KHO VA TAI SAN SINH HOC",)),
+    "11":("PayablesAndOtherLiabilitiesMovement",("BIEN DONG CAC KHOAN PHAI TRA VA NO PHAI TRA KHAC",)),
+    **FLOW_ROWS["B03"],
+    "20":("Operating",("LUU CHUYEN TIEN THUAN TU HOAT DONG KINH DOANH",
+                      "LUU CHUYEN TIEN THUAN TU CAC HOAT DONG KINH DOANH")),
+}
+INTERIM_SINGLE_ROWS={
+    "10":("InventoryMovement",("BIEN DONG HANG TON KHO","TANG GIAM HANG TON KHO")),
+    "11":("OperatingPayablesMovement",("TANG GIAM CAC KHOAN PHAI TRA","BIEN DONG CAC KHOAN PHAI TRA")),
+}
+
+
+def interim_cash_flow_rows(lines,region,columns,transform):
+    """Map code, wording and amount ownership from composed geometry, retaining OCR spellings."""
+    words=[w for line in lines for w in line]
+    def vertical(w):
+        box=w[1].bbox
+        return transform.apply((box.x0+box.x1)/2,(box.y0+box.y1)/2)[1]
+    def height(w):
+        box=w[1].bbox
+        ys=[transform.apply(x,y)[1] for x in (box.x0,box.x1) for y in (box.y0,box.y1)]
+        return max(ys)-min(ys)
+    spacing=columns[1]["x"]-columns[0]["x"]
+    unit=columns[0]["unit"]["bbox"]
+    floor=max(transform.apply(unit[x],unit[y])[1] for x in ("x0","x1") for y in ("y0","y1"))
+    body=[w for w in words if vertical(w)>floor]
+    markers=[w for w in body if re.fullmatch(r"\d{2}",w[0]) and w[3]<columns[0]["x"]-spacing*.25]
+    clusters=[]
+    for marker in sorted(markers,key=lambda w:w[3]):
+        if not clusters or marker[3]-clusters[-1][0][3]>spacing*.08:
+            clusters.append([])
+        clusters[-1].append(marker)
+    clusters=[group for group in clusters if len({w[0] for w in group})>=4]
+    if len(clusters)!=1:
+        return ()
+    markers=sorted(clusters[0],key=vertical)
+    split=(columns[0]["x"]+columns[1]["x"])/2
+    amount_bands=((columns[0]["x"]-spacing*.15,split+spacing*.09),(split+spacing*.55,split+spacing*1.10))
+    anchors=[]
+    for left,right in amount_bands:
+        tokens=[w[3] for w in body if left<=w[3]<=right and GROUPED_AMOUNT.fullmatch(w[0].strip())]
+        if len(tokens)<3:
+            return ()
+        anchors.append(sorted(tokens)[len(tokens)//2])
+    results=[]
+    for i,marker in enumerate(markers):
+        code=marker[0]
+        if code not in INTERIM_BRIDGE_ROWS:
+            continue
+        y=vertical(marker); glyph=height(marker)
+        lo=(vertical(markers[i-1])+y)/2 if i else y-glyph*1.4
+        hi=(vertical(markers[i+1])+y)/2 if i+1<len(markers) else y+glyph*1.4
+        left=[w for w in body if w[3]<marker[2] and lo<=vertical(w)<=hi+glyph*.36 and any(c.isalpha() for c in w[0])]
+        visual=[]
+        for word in sorted(left,key=vertical):
+            if not visual or vertical(word)-vertical(visual[-1][0])>glyph*.95:
+                visual.append([])
+            visual[-1].append(word)
+        labels=[w for line in visual for w in sorted(line,key=lambda w:w[2])]
+        label=folded(" ".join(w[0] for w in labels))
+        definitions=(INTERIM_BRIDGE_ROWS[code],)
+        if code in INTERIM_SINGLE_ROWS:
+            definitions+=INTERIM_SINGLE_ROWS[code],
+        concepts=[concept for concept,aliases in definitions if matches_flow_label(label,aliases)]
+        if len(concepts)!=1:
+            continue
+        choices=[[w for w in body if abs(w[3]-anchor)<=spacing*.10 and lo<vertical(w)<hi
+                  and re.fullmatch(r"[0-9.,()\-+–— ]+",w[0]) and (sum(c.isdigit() for c in w[0])>=4 or w[0] in ("-","–","—"))]
+                 for anchor in anchors]
+        if any(len(group)!=1 for group in choices):
+            continue
+        results.append(dict(concept=concepts[0],printed_code=code,source_label=label,code_region=marker[1],
+            row=line_region(region,[marker[1],*(w[1] for w in labels)],f"b03-interim-{code}"),
+            columns=tuple((group[0][0],group[0][1]) for group in choices)))
+    return tuple(results)
 
 
 def link_period_columns(header,cells,raster):

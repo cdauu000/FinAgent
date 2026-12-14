@@ -447,6 +447,12 @@ class FinancialStore:
             if "symbol_proof_sha256" in body:
                 raise ContractError("VERIFIER_SYMBOL_SUPPORT")
             return
+        self.verify_reported_publication(db,ctx,ref,body)
+
+    def verify_reported_publication(self,db,ctx,ref,body):
+        approval=self.as_reported
+        if not isinstance(approval,ReportedFlowApproval) or approval.source!=ref.source:
+            raise ContractError("VERIFIER_REPORTED_POLICY")
         self.authorize(ctx,ref.source,"consume")
         raw=db.execute("SELECT evidence FROM revisions WHERE pin=?",(ref.sha256,)).fetchone()[0]
         evidence=json.loads(raw)
@@ -458,7 +464,8 @@ class FinancialStore:
         result,rasters=self.native.read_rasters(ctx,parent)
         ocr,summary=checkpoint_inputs(self.native,self.coordinator,self.installations,ctx,parent,result,rasters,
                                       approval.jobs,self.profile,fresh=True,reported=approval)
-        if (ocr!=evidence["ocr"] or fingerprint(summary.get("symbol_proof"))!=body.get("symbol_proof_sha256")
+        proof=summary.get("symbol_proof")
+        if (ocr!=evidence["ocr"] or (fingerprint(proof) if proof is not None else None)!=body.get("symbol_proof_sha256")
                 or fingerprint(summary)!=fingerprint(evidence["ocr_support"])):
             raise ContractError("VERIFIER_SYMBOL_SUPPORT")
         observations,rows,allowed=reported_rows(summary,approval,self.coordinator.registry,self.profile)

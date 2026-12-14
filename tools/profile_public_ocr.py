@@ -161,13 +161,14 @@ def staging_metrics(stage):
 
 
 @contextmanager
-def prepared_paddle(run,report,*,followup_pins=(),paddle_only=False):
-    if paddle_only and followup_pins:
+def prepared_paddle(run,report,*,followup_pins=(),paddle_only=False,with_tesseract=False):
+    if paddle_only and (followup_pins or with_tesseract):
         raise ContractError("OCR_PREPARED_MODEL_PIN")
     from verified_runtime import RuntimeLease
 
     temp=(Path(os.environ["LOCALAPPDATA"])/"Temp").resolve(strict=True)
     ac.verify_plain(temp)
+    ac.profile_preflight(run,report)
     root=temp/("attempt-"+run.name[-12:])
     root.mkdir()
     runtime,models=root/"r",root/"m"
@@ -175,6 +176,7 @@ def prepared_paddle(run,report,*,followup_pins=(),paddle_only=False):
         models.mkdir()
         began=time.perf_counter()
         installed=install_model(models,"paddle-mobile")
+        tess=install_model(models,"tesseract-vie-eng") if with_tesseract else None
         report["cold_model_stage_ms"]=(time.perf_counter()-began)*1000
         phases=report.setdefault("cold_runtime_stage_phases_ms",{})
         started=time.perf_counter()
@@ -186,12 +188,13 @@ def prepared_paddle(run,report,*,followup_pins=(),paddle_only=False):
                     atomic_write(runtime/name,original)
                     if lease.file(runtime/name)!=digest(original):
                         raise ContractError("RUNTIME_TOOL_PIN")
-                install_path=models/installed[1].installation_id
-                pins={file.relative_path:file.sha256 for file in installed[1].files}
-                pins["installation.json"]=installed[2]
+                pins={}
+                for _,install,install_sha in (installed,) if tess is None else (installed,tess):
+                    pins.update({install.installation_id+"/"+file.relative_path:file.sha256 for file in install.files})
+                    pins[install.installation_id+"/installation.json"]=install_sha
                 for path,(directory,_) in lease.entries(models):
                     if not directory:
-                        expected=pins.get(path.relative_to(install_path).as_posix())
+                        expected=pins.get(path.relative_to(models).as_posix())
                         actual=lease.file(path)
                         if expected is not None and actual!=expected:
                             raise ContractError("MODEL_FILE_HASH_MISMATCH")
@@ -207,11 +210,15 @@ def prepared_paddle(run,report,*,followup_pins=(),paddle_only=False):
             with (run/"VERIFIED_RUNTIME_INVENTORY.json").open("x",encoding="utf-8") as handle:
                 json.dump(dict(runtime_pin=pin,stage=staged,entries={
                     p.relative_to(root).as_posix():sha for p,(_,sha) in sorted(lease.files.items())}),handle)
-            del staged
             license_pin=lease.files[runtime/"LICENSE.txt"][1]
             summary.update(runtime_inventory_sha256=fingerprint(stage_hashes),
                            hashes={name:stage_hashes[name] for name in followup_pins},
                            planner_tool_sha256=lease.files[runtime/"profile_local_intent.py"][1])
+            if tess is not None:
+                summary["interim_tesseract"]=tess
+                summary["interim_native_pins"]=[row for row in staged["files"]
+                    if row["relative"].endswith(("python.exe","pdfium.dll","native_pdf.py"))]
+            del staged
             del stage_hashes
             lease.files.clear()
             catalog,work=root/"pc",root/"pw"
@@ -327,9 +334,12 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                  registry, installation, installation_sha, active, auth, page_index, entry, *, center_strip,
                  cell_report, recovery=None, expanded=False, resampled=False, checkpoint_root=None,
                  target_rows=None,row_context=False,engine_wall_ms=None,heading_pages=(),symbol_inspection=False,
-                 layout_only=False,verification_reserve_ms=2000):
+                 layout_only=False,verification_reserve_ms=2000,heading_fraction=.72):
     from finagent.ocr_adapters import decode_input
 
+    prepare_started=time.perf_counter()
+    if heading_fraction not in (.40,.72):
+        raise ContractError("OCR_HEADING_BATCH_SCOPE")
     context = request.execution
     source = request.source
     if layout_only and (not row_context or not target_rows or checkpoint_root is None
@@ -395,6 +405,8 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                                                          BUDGET.temp_bytes,expected_root=parent)
             with decode_input(page_bytes,page_item,BUDGET.max_inflight_pixels) as image:
                 for identifier,row in rows.items():
+                    if row.get("parent_raster_sha256",source_raster.sha256)!=source_raster.sha256:
+                        raise ContractError("OCR_INSPECTION_PARENT_RASTER_PIN")
                     geometry={"region":row["context_region"]} if row_context else row
                     area=(RegionRef.model_validate(geometry["region"]) if row.get("geometry_fenced") else
                           cell_window(geometry,source_raster,neighbors=() if row_context else tuple(rows.values())))
@@ -407,6 +419,13 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                     bound,data=bind_crop(image,page_bytes,source_raster,area,identifier)
                     if row.get("expected_crop") is not None and row["expected_crop"]!=bound.input_raster.sha256:
                         raise ContractError("OCR_INSPECTION_CROP_PIN")
+                    if row.get("verify_ink_border"):
+                        with decode_input(data,bound,BUDGET.max_inflight_pixels) as cropped:
+                            border=ink_border_status(cropped)
+                        entry.setdefault("ink_border",{})[identifier]=border
+                        if border!="FOREGROUND_INTERIOR":
+                            entry.update(status="BLOCKED",error="OCR_GLYPH_BOUNDARY_UNRESOLVED")
+                            return
                     items.append(bound)
                     blobs[bound.input_raster.sha256+".png"]=data
     elif heading_pages:
@@ -431,7 +450,7 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
             y0,y1=min(y for _,y in points),max(y for _,y in points)
             inverse=transform.inverse()
             # Keep middle-page TOC rows in the same bounded navigation attempt.
-            corners=[inverse.apply(x,y) for x in (x0,x1) for y in (y0,y0+(y1-y0)*0.72)]
+            corners=[inverse.apply(x,y) for x in (x0,x1) for y in (y0,y0+(y1-y0)*heading_fraction)]
             header=preferred.model_copy(update={"bbox":Box(x0=max(bounds.x0,min(x for x,_ in corners)),
                 x1=min(bounds.x1,max(x for x,_ in corners)),y0=max(bounds.y0,min(y for _,y in corners)),
                 y1=min(bounds.y1,max(y for _,y in corners)))})
@@ -455,10 +474,13 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                 blobs[bound.input_raster.sha256+".png"]=data
     if not items:
         raise ContractError("OCR_CELL_RULE_GEOMETRY_UNRESOLVED")
+    entry["input_pixels"]=sum(bound.input_raster.width*bound.input_raster.height for bound in items)
     item=items[0]
     raster=item.input_raster
     if sum(i.input_raster.width*i.input_raster.height for i in items)>BUDGET.max_inflight_pixels:
         raise ContractError("OCR_INPUT_BUDGET_EXCEEDED")
+    entry["crop_and_input_preparation_ms"]=(time.perf_counter()-prepare_started)*1000
+    permit_started=time.perf_counter()
     resources = LocalOcrResources(root/"ledger", BUDGET.model_copy(update={"ram_bytes":512000000,"max_attempts":4}),
                                   coordinator_ram_reserve=128000000)
     parent_key = request.attempt.attempt_id.root
@@ -493,8 +515,11 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
     resources.bind_dispatch(lease, digest(payload))
     child = ac.Workers(work, runtime, active, catalog, root, registry.bundle, {})
     task_dir="ocr-recovery" if expanded else "ocr"
+    entry["permit_and_dispatch_preparation_ms"]=(time.perf_counter()-permit_started)*1000
+    broker_started=time.perf_counter()
     attempt_path = child.inputs(task_dir, {"dispatch.json":payload, "registry.json":registry.model_dump_json().encode(),
                                 "permit.json":permit, **blobs})
+    entry["broker_ms"]=(time.perf_counter()-broker_started)*1000
     auth.grant(context, permit_id, "ocr-inference")
     active_processes = None
     outcome = "FAILED"
@@ -507,6 +532,7 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
             raise ContractError("DEADLINE_EXCEEDED")
         resources.started(lease)
         started = time.perf_counter()
+        entry["execution_stage"]="PROCESS_LAUNCH"
         worker = ac.execute(attempt_path, runtime,
             ["-I", "-B", "-m", "finagent.ocr_worker_main", str(attempt_path), str(models), str(catalog.root),
              *(["--symbols"] if symbol_inspection else [])],
@@ -520,6 +546,10 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                      raster=raster.model_dump(mode="json"), item_region=item.region.model_dump(mode="json"),
                      requested_region=region.model_dump(mode="json"))
         entry["stages"] = read_worker_stages(attempt_path, len(items))
+        stages={marker["stage"] for marker in entry["stages"]}
+        entry["execution_stage"]=("INFERENCE" if "inference_start" in stages else
+                                  "INFERENCE_STARTUP" if "permit_validated" in stages else
+                                  "WORKER_READY" if "worker_ready" in stages else "PROCESS_STARTED")
         path = attempt_path/"diagnostic.json"
         if path.is_file():
             entry["diagnostic"] = json.loads(read_bounded(path, 64_000, expected_root=attempt_path))
@@ -646,6 +676,7 @@ def observations(root, runtime, work, catalog, models, parent, request, window, 
                         os.fsync(handle.fileno())
                     pins[name]={"file":filename,"sha256":digest(body)}
                 entry["inspection_checkpoint"]=pins
+                entry["execution_stage"]="CHECKPOINT_COMMITTED"
             if row_context and not layout_only:
                 entry["row_context"]=contextual_cells(task,readings,layout,cell_rows,registry.bundle.numeric_profiles[0])
             return readings
@@ -709,6 +740,7 @@ def profile(relative, sha, page, engine, *, center_strip=False, cell_report=None
                       parent_cap_ms=45000,verification_reserve_ms=2000)
     profiles=ExitStack()
     try:
+        ac.profile_preflight(run,report)
         runtime, native, ocr, catalog_root, models = (root/p for p in ("r", "n", "o", "c", "m"))
         for path in (native, ocr, catalog_root):
             path.mkdir()
@@ -891,8 +923,8 @@ def profile(relative, sha, page, engine, *, center_strip=False, cell_report=None
             for operation in ("read", "process"):
                 auth.revoke(ctx, source.source_id.root, operation)
             report["source_grants_revoked"] = not auth.grants
-    except ContractError as error:
-        report["error"] = error.code
+    except (ContractError,RuntimeError) as error:
+        report["error"] = error.code if isinstance(error,ContractError) else str(error)
         raise
     finally:
         try:
@@ -966,6 +998,16 @@ def bind_crop(image,raw,raster,area,identifier):
             raw=encoded.getvalue()
     effective=area.model_copy(update={"bbox":raster.source_coverage})
     return OcrItem(item_id=identifier,region=effective,printed_code=None,input_raster=raster,input_variant="raw"),raw
+
+
+def ink_border_status(image):
+    """An edge check is a conservative crop guard, not a glyph or accuracy verdict."""
+    with image.convert("L") as gray:
+        bounds=gray.point([255 if value<128 else 0 for value in range(256)]).getbbox()
+    if bounds is None:
+        return "NO_FOREGROUND"
+    left,top,right,bottom=bounds
+    return ("FOREGROUND_INTERIOR" if 0<left<right<image.width and 0<top<bottom<image.height else "EDGE_FOREGROUND")
 
 
 def trim_cell_rules(image,raster,area):

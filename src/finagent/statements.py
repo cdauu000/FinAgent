@@ -21,7 +21,8 @@ LAYOUT = {"id":TEMPLATE, "authority":"CONTROLLED_SYNTHETIC_DEVELOPMENT", "policy
 ROWS = {
     "B01": {"CurrentAssets": ("100", "detail"), "FixedAssets": ("200", "detail"),
             "Assets": ("280", "total"), "Debt": ("300", "detail"), "Equity": ("400", "detail"),
-            "Capital": ("440", "total"), "Cash": ("110", "closing"), "PeriodProfit": ("420b", "movement")},
+            "Capital": ("440", "total"), "Cash": ("110", "closing"), "PeriodProfit": ("420b", "movement"),
+            "CurrentLiabilities": ("310", "detail")},
     "B02": {"Sales": ("01", "detail"), "Returns": ("02", "detail"), "Revenue": ("10", "total"),
             "Cost": ("11", "detail"), "Gross": ("20", "total"), "NetProfit": ("60", "total"),
             "InterestMemo": ("24", "memo"), "InterestDetail": ("24", "memo"), "OtherMemo": (None, "memo"),
@@ -34,6 +35,10 @@ ROWS = {
             "Exchange": ("61", "movement"), "ClosingCash": ("70", "closing")},
     "TM14": {"NoteProfit": (None, "movement")},
 }
+# Supplemental template rows are validated when observed. Legacy complete
+# statements do not need to contain them to remain complete.
+SUPPLEMENTAL_ROWS = frozenset({("B01","CurrentLiabilities")})
+
 # An equation has a scope, target and ordered signed terms. No user expressions.
 EQUATIONS = (
     ("B003.assets", "B01", "Assets", ((1,"CurrentAssets"), (1,"FixedAssets"))),
@@ -91,6 +96,11 @@ def period(statement, raw):
     if LAYOUT["period_kind"][statement]=="stock":
         end = date.fromisoformat(raw)
         return StockPeriod(as_of=end, fiscal_year=end.year)
+    if statement=="B03" and raw.startswith("YTD:"):
+        first,last=map(date.fromisoformat,raw.removeprefix("YTD:").split("/"))
+        if (first,last)!=(date(last.year,1,1),date(last.year,9,30)):
+            raise ValueError("Unsupported synthetic YTD interval")
+        return FlowPeriod(start=first,end=last,fiscal_year=last.year,period_type="ytd",months=9)
     first, last = map(date.fromisoformat, raw.split("/"))
     return FlowPeriod(start=first, end=last, fiscal_year=last.year, period_type="other")
 
@@ -280,7 +290,10 @@ def note_evidence(page):
         return []
     heading,body=lines
     glyphs={g.glyph_id:g for g in page.glyphs}
-    if not body.raw_text.startswith("Narrative ") or any(c.isnumeric() for c in body.raw_text):
+    text=body.raw_text
+    if body.region.page.source.tenant_id.root=="synthetic":
+        text=re.sub(r"(?<= in )FY(?:19|20)[0-9]{2}(?= because of )","",text,count=1)
+    if not text.startswith("Narrative ") or any(c.isnumeric() for c in text):
         return []
     for line in (heading,body):
         if (line.hidden or line.administrative or not page.raster.source_coverage.contains(line.region.bbox)

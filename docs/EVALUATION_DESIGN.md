@@ -135,6 +135,8 @@ M0 source đã có tests thực; E.3 “chưa có runner” chỉ còn đúng ch
 
 Independent benchmark protocol vẫn E/E.4: rights-reviewed company-group + near-duplicate/revision separation, reviewer/census/questions/scorer/denominators/targets/CI locked trước M8. Dev reference và derivatives không holdout; chưa thu thập/label/run cohort trong M0.
 
+Public development dùng small independent dev oracles khóa theo exact source/revision/hash, page/region, expected value hoặc typed abstention, metric dependencies và reviewer/adjudication. Dùng oracle để phát hiện defect và kiểm regression. Giữ source đã dùng cho dev, revisions, near-duplicates và derivatives ngoài independent holdout theo E.4. M8 giữ quy trình độc lập và chỉ qua khi có evidence riêng. [Thứ tự và scope pilot](DEVELOPMENT_PLAN.md#public-development-sequence)
+
 ### E.6 M1 controlled synthetic execution evidence
 
 [Native fixtures](../tests/fixtures/native/manifest.json) là tiny authored PDFs từ independent stdlib object/xref writer [native_fixtures.py](../tests/native_fixtures.py): native table, scan/mixed/signature/hidden overlay, four rotations/nonzero CropBox, layered alpha+clip, multi-page, nested Form unsupported, metadata và malformed/truncated/type/size-limit paths. Input và expected JSON có hashes; oracle strings/rows/ISO crop-rotation arithmetic/alpha blend được viết độc lập, không sinh expected bằng product parser. [Checker](../tools/check_native_fixtures.py) chỉ kiểm integrity/provenance, không reviewer approval/Gold/holdout. Signature fixture annotation-object reference bug đã sửa trong writer; không đổi expected route để làm xanh parser.
@@ -144,3 +146,14 @@ Independent benchmark protocol vẫn E/E.4: rights-reviewed company-group + near
 [Profiler](../tools/profile_native.py) chạy six fresh workers và two same-process samples, ghi open/inspect/native/render/crop/CPU/raster bytes/temp/startup/cleanup và Job committed-memory peak. “Fresh process” không OS cache cold; same-process series chỉ reuse imports, không chứng minh latency distribution hoặc OCR performance. Process memory là committed Job peak, không RSS/VRAM; mỗi sample thực có limits/mode/provenance.
 
 CPU-time canary từng FAIL trong full gate vì periodic Windows JOB_TIME termination không có latency guarantee phù hợp tiny budget; giữ failed gate history, bổ sung supervisor OS-accounting enforcement và kiểm lại cùng termination invariant. No financial accuracy/benchmark/Gold conclusions. Reference PDF parsing/rendering, real authorization/isolation network deny, engine qualification, full26RDP/holdout vẫn BLOCKED/NOT_RUN; synthetic matches không đóng các scenarios thật.
+
+### E.7 Census oracle cho first public native pilot
+
+Expert duyệt template và vai trò của hai cột in trên đúng báo cáo trước khi khóa census. Reviewer có quyền nguồn ghi hai quan sát độc lập cho mỗi dòng bên dưới, đối chiếu trực tiếp chứng từ và giữ ô thiếu, không rõ hoặc không áp dụng cùng expected status. Các slot dự kiến chưa có giá trị hay tọa độ.
+
+| Phạm vi | Concept slots trên mỗi cột in | Expected metric requests |
+|---|---|---|
+| B01 · thời điểm báo cáo của từng cột | Tài sản ngắn hạn, tài sản dài hạn, tổng tài sản, nợ phải trả, vốn chủ sở hữu, tổng nguồn vốn | 2 `debt_ratio` theo hai thời điểm in, cần B003 closure và policy mẫu số |
+| B02 · khoảng kỳ của từng cột | Doanh thu trước giảm trừ, giảm trừ, doanh thu thuần, giá vốn, lợi nhuận gộp | 2 `gross_margin` theo hai khoảng kỳ in, cần B004.revenue và B004.gross closure, policy dấu và mẫu số |
+
+Ghim exact source SHA-256/revision, page/region, label/code, literal/dấu, column role, kỳ, unit/currency, scope, precision và expected admissibility cho từng slot. Reviewer tính bốn kết quả từ chứng từ bằng policy đã duyệt, ghi rule dependencies, expected value hoặc typed abstention, cùng reviewer/adjudication. Chỉ thêm slot khi expert chỉ ra mandatory dependency còn thiếu. Khóa 22 slot dự kiến và bốn requests trước financial execution, dùng riêng cho development. [Gate E/F và quyền reviewer](../artifacts/m7/REAL_DEVELOPMENT_DECISIONS.md#e--gói-expert-tối-thiểu-cho-b01b02) · [F.6](FINANCIAL_KERNEL_DESIGN.md#f6-admission-predicate-và-dependency-aware-validation)

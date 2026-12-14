@@ -1,4 +1,5 @@
 """Per-period comparison and F-Score components, with explicit policy gates."""
+from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from .contracts.analytics import Requirement
@@ -6,10 +7,150 @@ from .contracts.base import ContractError
 from .contracts.context import StockPeriod
 from .contracts.numeric import checked_divide,parse_decimal
 from .financial_kernel import calculate,fact_for,kernel_policy,reported_revenue_point
-from .statements import fingerprint
+from .statements import EQUATIONS,fingerprint
 
 
-def comparable(periods):
+B02_COMPARISON = {
+    "Revenue": ("relative_growth", "ratio"),
+    "Gross": ("absolute_change", "VND"),
+    "Cost": ("absolute_change", "VND"),
+    "gross_margin": ("percentage_point_change", "ratio"),
+}
+MARGIN_CONTRIBUTIONS = ("gross_margin_numerator_effect","gross_margin_denominator_effect")
+DEVELOPMENT_COMPARISONS = dict.fromkeys(("NetProfit","Pretax","OperatingProfit","Operating"),("absolute_change","VND")) | {
+    name:("percentage_point_change","ratio") for name in MARGIN_CONTRIBUTIONS}
+PERIOD_COMPARISONS = B02_COMPARISON | DEVELOPMENT_COMPARISONS
+
+
+def comparison_concepts(target):
+    return ("Gross","Revenue") if target in ("gross_margin",*MARGIN_CONTRIBUTIONS) else (target,)
+
+
+def cash_flow_reconciliation(facts,periods,entity,scope):
+    """Reconcile reported B03 movements to the corresponding B01 closing cash."""
+    rules={target:terms for code,_,target,terms in EQUATIONS if code in ("B008.net","B008.close")}
+    concepts=("Operating","Investing","Financing","NetCash","OpeningCash","Exchange","ClosingCash","Cash")
+    records=[]
+    for period in periods:
+        stock=dict(kind="stock",as_of=period["end"],fiscal_year=period["fiscal_year"])
+        cells={}
+        missing=[]
+        for concept in concepts:
+            matches=[f for f in facts if f["concept"]==concept and f["entity"]==entity and f["context"]["scope"]==scope
+                     and f["statement"]==("B01" if concept=="Cash" else "B03")
+                     and f["context"]["period"]==(stock if concept=="Cash" else period)]
+            if len(matches)==1:
+                cells[concept]=matches[0]
+            else:
+                missing.append(concept)
+        if missing:
+            records.append(dict(period=period,status="INSUFFICIENT_EVIDENCE",missing=missing))
+            continue
+        dimensions={(f["context"]["currency"],f["context"]["unit_multiplier"]["value"],f["context"]["basis"],
+                     f["context"]["precision"]["kind"]) for f in cells.values()}
+        if len(dimensions)!=1 or next(iter(dimensions))[-1]!="exact":
+            records.append(dict(period=period,status="INCOMPATIBLE_CONTEXT"))
+            continue
+        amounts={concept:Fraction(f["value"]) for concept,f in cells.items()}
+        passes=all(amounts[total]==sum(sign*amounts[term] for sign,term in terms) for total,terms in rules.items())
+        passes=passes and amounts["ClosingCash"]==amounts["Cash"]
+        records.append(dict(period=period,status="RECONCILED" if passes else "CONTRADICTORY_EVIDENCE",
+            fact_ids={concept:f["candidate_id"] for concept,f in cells.items()}))
+    return records
+
+
+def compare_b02(manifest, profile, target, periods,*,joint_reported=None):
+    """Compare admitted inputs with exact Decimal cross-products before presentation."""
+    development=target in DEVELOPMENT_COMPARISONS
+    result = dict(manifest=manifest.sha256,target=target,
+                  definition="synthetic-comparison-1" if development else "b02-comparison-1")
+
+    def finish(status, reason, **details):
+        body = dict(result,status=status,reason=reason,**details)
+        return body | {"sha256":fingerprint(body)}
+
+    eligible=(joint_reported.accepts(manifest,profile,periods) if joint_reported else
+              kernel_policy(manifest,profile) and manifest.tenant=="synthetic")
+    if target not in PERIOD_COMPARISONS or not eligible or development and joint_reported is not None:
+        return finish("BLOCKED","POLICY_UNAPPROVED")
+    if len(periods)!=2 or any(p.kind!="flow" for p in periods) or not comparable(periods,ytd=target=="Operating"):
+        return finish("BLOCKED","FLOW_WINDOWS_NOT_ALIGNED")
+    concepts = comparison_concepts(target)
+    # Read the exact operands directly. Per-period ratio outputs round for presentation.
+    if joint_reported:
+        points=[]
+        for period in periods:
+            for concept in concepts:
+                fact,status=fact_for(manifest,Requirement(concept=concept,period=period))
+                points.append(dict(status=status or "AVAILABLE",numerator=fact.value.value,inputs=[dict(
+                    pin=fact.snapshot.sha256,revision=fact.snapshot.revision,statement=fact.statement,fact=fact.fact_id,
+                    support=fact.support,currency=fact.currency,unit_multiplier=fact.multiplier.value,basis=fact.basis,
+                    region=fact.region.model_dump(mode="json"))]) if fact else dict(status=status))
+    else:
+        points=[reported_revenue_point(manifest,profile,p,concept=c) for p in periods for c in concepts]
+    issue = next((point["status"] for point in points if point["status"]!="AVAILABLE"),None)
+    if issue:
+        return finish("BLOCKED",issue)
+    inputs = [ref for point in points for ref in point["inputs"]]
+    context = {(ref["basis"],ref["currency"],Decimal(ref["unit_multiplier"])) for ref in inputs}
+    if (len(context)!=1 or any(len({ref["pin"] for ref in inputs[i:i+len(concepts)]})!=1
+                               for i in range(0,len(inputs),len(concepts)))):
+        return finish("BLOCKED","INCOMPATIBLE_REPORTING_CONTEXT")
+    if periods[0].period_type=="ytd" and (len({ref["pin"] for ref in inputs})!=1
+            or any(ref["statement"]!="B03" for ref in inputs)):
+        return finish("BLOCKED","YTD_SOURCE_REVISION_MISMATCH")
+    amounts = [Decimal(point["numerator"]) for point in points]
+    variant,unit = PERIOD_COMPARISONS[target]
+    if unit=="VND" and inputs[0]["currency"]!="VND":
+        return finish("BLOCKED","INCOMPATIBLE_REPORTING_CONTEXT")
+    # Bound arithmetic precision to the pinned numeric profile, including products,
+    # cancellation of small deltas, and the final half-unit decision.
+    with localcontext() as ctx:
+        ctx.prec = 4 * (profile.max_integer_digits + profile.max_scale + profile.display_scale + 2)
+        if len(concepts)==2:
+            previous,previous_base,current,current_base = amounts
+            if previous_base<=0 or current_base<=0:
+                return finish("BLOCKED","NONPOSITIVE_DENOMINATOR")
+            numerator = current * previous_base - previous * current_base
+            denominator = previous_base * current_base
+            if target==MARGIN_CONTRIBUTIONS[0]:
+                numerator,denominator=current-previous,previous_base
+            elif target==MARGIN_CONTRIBUTIONS[1]:
+                numerator=current*(previous_base-current_base)
+            scale=Decimal(1).scaleb(-profile.display_scale)
+            rounding="ROUND_"+profile.display_rounding
+            measures=("prior-percent-"+format((previous*100/previous_base).quantize(scale,rounding=rounding),"f"),
+                      "current-percent-"+format((current*100/current_base).quantize(scale,rounding=rounding),"f"))
+        else:
+            previous,current = amounts
+            numerator = current - previous
+            denominator = previous if variant=="relative_growth" else Decimal(1)
+            if denominator<=0:
+                return finish("BLOCKED","NONPOSITIVE_DENOMINATOR")
+            measures=(f"prior-VND-{previous:f}",f"current-VND-{current:f}",f"absolute-change-VND-{numerator:f}")
+            if previous>0:
+                change=(numerator*100/previous).quantize(Decimal(1).scaleb(-profile.display_scale),
+                                                         rounding="ROUND_"+profile.display_rounding)
+                measures+= (f"growth-percent-{change:f}",)
+        if unit=="ratio":
+            # A ratio delta is encoded in ratio units and displayed as percentage points.
+            step = Decimal(1).scaleb(-(profile.display_scale + 2))
+            value = (numerator/denominator).quantize(step,rounding="ROUND_"+profile.display_rounding)
+        else:
+            value = numerator
+        direction = "INCREASED" if numerator>0 else "DECREASED" if numerator<0 else "UNCHANGED"
+        literal = format(value if value else value.copy_abs(),"f")
+        try:
+            parse_decimal(literal,profile)
+        except ContractError as error:
+            return finish("BLOCKED",error.code)
+        return finish("AVAILABLE","COMPARABLE_PERIODS",inputs=inputs,value=literal,
+                      numerator=format(numerator,"f"),denominator=format(denominator,"f"),
+                      variant=variant,unit=unit,direction=direction,inexact=value*denominator!=numerator,
+                      **(dict(measures=measures,as_reported=True) if joint_reported else {}))
+
+
+def comparable(periods,*,ytd=False):
     if not periods or len({p.kind for p in periods})!=1:
         return False
     if periods[0].kind=="stock":
@@ -18,7 +159,14 @@ def comparable(periods):
                 all(a.year+1==b.year for a,b in zip(dates,dates[1:])) and
                 all(a.fiscal_year+1==b.fiscal_year for a,b in zip(periods,periods[1:])))
     first=periods[0]
-    if first.period_type not in ("annual","quarter","other"):
+    if first.period_type=="ytd":
+        if not ytd or len(periods)!=2 or any(p.period_type!="ytd" or p.months!=9 or p.quarter is not None
+                or p.start.day!=1 or p.fiscal_year!=p.end.year
+                or (p.end.year-p.start.year)*12+p.end.month-p.start.month!=8
+                or p.end.max.toordinal()==p.end.toordinal() or p.end.fromordinal(p.end.toordinal()+1).day!=1
+                for p in periods):
+            return False
+    elif first.period_type not in ("annual","quarter","other"):
         return False
     return all(a.end<b.start and a.end.year+1==b.end.year and a.fiscal_year+1==b.fiscal_year and
                (a.period_type,a.quarter,a.months,a.start.month,a.start.day,a.end.month,a.end.day)==

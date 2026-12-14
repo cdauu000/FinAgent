@@ -133,7 +133,7 @@ class OcrCoordinator:
         self.resources.bind_dispatch(lease,digest(encoded))
         atomic_write(safe_path(self.jobs.root,f"ocr-dispatches/{ctx.tenant_id.root}/{task.attempt.attempt_id.root}.json"),encoded)
         return dispatch,blobs
-    def require_permit(self,dispatch,expected=None,*,completed=False):
+    def require_permit(self,dispatch,expected=None,*,completed_context=None):
         if type(dispatch) not in (OcrDispatch,OcrAdmissionDispatch):
             raise ContractError("OCR_INSPECTION_NOT_PUBLISHABLE")
         if dispatch.installation_id is None:
@@ -142,11 +142,20 @@ class OcrCoordinator:
             return None
         if self.worker is None:
             raise ContractError("OCR_PERMIT_NOT_CURRENT")
-        _,pin=(self.worker.current_permit(dispatch,completed=True) if completed else self.worker.current_permit(dispatch))
+        authorization=dispatch.execution
+        if completed_context is not None and isinstance(dispatch,OcrAdmissionDispatch):
+            if completed_context.model_copy(update={"deadline":dispatch.execution.deadline})!=dispatch.execution:
+                raise ContractError("OCR_PERMIT_SCOPE")
+            dispatch.lease.expiry.require_child(completed_context.deadline)
+            # The worker deadline fences dispatch and commit. Consuming a committed
+            # response rechecks the same live permit grant under the parent context.
+            authorization=completed_context
+        _,pin=(self.worker.current_permit(dispatch,completed=True) if completed_context is not None
+              else self.worker.current_permit(dispatch))
         if expected is not None and expected!=pin:
             raise ContractError("OCR_PERMIT_SCOPE")
         try:
-            require_current_authorization(dispatch.execution,"ocr-permit-"+pin,"ocr-inference",self.auth)
+            require_current_authorization(authorization,"ocr-permit-"+pin,"ocr-inference",self.auth)
         except ContractError as error:
             if error.code=="AUTHORIZATION_DENIED":
                 raise ContractError("OCR_INFERENCE_AUTHORIZATION_DENIED") from error
@@ -194,6 +203,7 @@ class OcrCoordinator:
                 if dispatch.symbol_item is not None and response.status=="OK":
                     require_committed_symbols(dispatch,response,symbols)
                     checkpoint["symbols"]=symbols
+                    checkpoint["symbol_response_json"]=response.model_dump_json()
                 elif symbols is not None:
                     raise ContractError("OCR_COMMITTED_SYMBOL_SCOPE")
             elif symbols is not None:
@@ -302,6 +312,12 @@ class OcrCoordinator:
             if job.state in ("QUEUED","RUNNING"):self.jobs.transition(ctx,job.job_id,job.revision,"CANCELLED",job.attempt,stage="OCR")
             event.set()
 
+    def _committed_permit(self,ctx,dispatch,pin):
+        if (ctx.principal_id,ctx.request_id,ctx.semantic_policy)!=(dispatch.execution.principal_id,
+                dispatch.execution.request_id,dispatch.execution.semantic_policy):
+            raise ContractError("OCR_PERMIT_SCOPE")
+        self.require_permit(dispatch,pin,completed_context=ctx)
+
     def read_checkpoint(self,ctx,job_id,*,fresh=False,with_layout=False,with_symbols=False):
         from .contracts.ocr import OcrWorkerResponse
         from .local_store import strict_json
@@ -318,20 +334,25 @@ class OcrCoordinator:
             require_current_authorization(ctx,"ocr-dispatch-"+response.dispatch_sha256,"ocr-consume",self.auth)
             require_admission_isolation(raw.get("isolation"))
             if dispatch.symbol_item is not None and response.status=="OK":
+                if "symbol_response_json" in raw:
+                    original=raw["symbol_response_json"]
+                    if not isinstance(original,str) or len(original)>1_000_000:
+                        raise ContractError("OCR_COMMITTED_SYMBOL_SCOPE")
+                    sealed=OcrWorkerResponse.model_validate_json(original)
+                    if sealed!=response or sealed.model_dump_json()!=original:
+                        raise ContractError("OCR_COMMITTED_SYMBOL_SCOPE")
+                    response=sealed
                 require_committed_symbols(dispatch,response,raw.get("symbols"))
-            elif "symbols" in raw:
+            elif "symbols" in raw or "symbol_response_json" in raw:
                 raise ContractError("OCR_COMMITTED_SYMBOL_SCOPE")
-        elif "symbols" in raw or with_symbols:
+        elif "symbols" in raw or "symbol_response_json" in raw or with_symbols:
             raise ContractError("OCR_COMMITTED_SYMBOL_SCOPE")
         if fresh and "permit_sha256" not in raw:
             raise ContractError("OCR_FRESH_CHECKPOINT_REQUIRED")
         if "permit_sha256" in raw:
             if not isinstance(raw["permit_sha256"],str) or not raw["permit_sha256"]:
                 raise ContractError("OCR_PERMIT_SCOPE")
-            if (ctx.principal_id,ctx.request_id,ctx.semantic_policy)!=(dispatch.execution.principal_id,
-                    dispatch.execution.request_id,dispatch.execution.semantic_policy):
-                raise ContractError("OCR_PERMIT_SCOPE")
-            self.require_permit(dispatch,raw["permit_sha256"],completed=True)
+            self._committed_permit(ctx,dispatch,raw["permit_sha256"])
         parent=self.jobs.get(ctx,dispatch.parent_job_id)
         if parent.attempt!=dispatch.task.parent_attempt or parent.result_sha256!=dispatch.task.parent_result_sha256 or parent.revision!=dispatch.task.parent_job_revision:raise ContractError("STALE_NATIVE_PARENT")
         engine=self.registry.engine(dispatch.task.engine_id.root)

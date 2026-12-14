@@ -24,9 +24,22 @@ from finagent.table_structure import folded
 SOURCE_LIST = Path("data/FinAgent_16_BCTC_Danh_muc_va_tai_xuong/manifest.csv")
 HEADINGS = {
     "balance_sheet": ("bảng cân đối kế toán", "báo cáo tình hình tài chính", "balance sheet", "statement of financial position"),
-    "income_statement": ("báo cáo kết quả hoạt động kinh doanh", "income statement", "statement of profit or loss"),
+    "income_statement": ("báo cáo kết quả hoạt động kinh doanh", "income statement", "statement of profit or loss",
+                         "statement of comprehensive income"),
     "cash_flow": ("báo cáo lưu chuyển tiền tệ", "statement of cash flows", "cash flow statement"),
-    "notes": ("thuyết minh báo cáo tài chính", "notes to the financial statements"),
+    "notes": ("thuyết minh báo cáo tài chính", "notes to the financial statements",
+              "notes to the consolidated financial statements"),
+}
+INVENTORY_LIMIT=96
+THUMBNAIL_EDGE=224
+THUMBNAIL_RENDER_PIXELS=INVENTORY_LIMIT*THUMBNAIL_EDGE**2
+PAGE_ROLES={
+    "audit":("BAO CAO KIEM TOAN","BAO CAO SOAT XET","INDEPENDENT AUDITOR","REVIEW REPORT"),
+    "balance_sheet":("TAI SAN NGAN HAN","NO PHAI TRA","VON CHU SO HUU"),
+    "income_statement":("GIA VON HANG BAN","LOI NHUAN GOP","DOANH THU THUAN"),
+    "cash_flow":("LUU CHUYEN TIEN THUAN","TIEN VA TUONG DUONG TIEN DAU KY",
+                 "TIEN VA TUONG DUONG TIEN CUOI KY","CASH AND CASH EQUIVALENTS","CASH GENERATED FROM"),
+    "notes":("CHINH SACH KE TOAN","CO SO LAP BAO CAO","ACCOUNTING POLICIES"),
 }
 
 
@@ -61,6 +74,88 @@ def bookmark_candidates(data, page_count):
             if index is not None and 0 <= index < page_count:
                 candidates.update((index + 1, kind) for kind in heading_kinds(entry.get_title()))
     return [dict(page=page, kind=kind) for page,kind in sorted(candidates)]
+
+
+def thumbnail_layout(page):
+    """Inspect the composed raster in PDFium display coordinates, without adding rotation."""
+    width,height=page.get_size()
+    if not (width>0 and height>0):
+        raise ContractError("NAVIGATION_THUMBNAIL_GEOMETRY")
+    with closing(page.render(scale=min(.28,(THUMBNAIL_EDGE-1)/max(width,height)))) as bitmap:
+        w,h=bitmap.width,bitmap.height
+        if max(w,h)>THUMBNAIL_EDGE:
+            raise ContractError("NAVIGATION_THUMBNAIL_GEOMETRY")
+        with bitmap.to_pil().convert("L") as gray:
+            ink=gray.point([1 if n<170 else 0 for n in range(256)]).tobytes()
+    # A financial table commonly repeats left labels and two separated right-hand columns.
+    # Dense paragraphs tend to occupy the gap as well. This signal only ranks candidates.
+    ranks=[]
+    for y in range(h//5,h*9//10):
+        row=ink[y*w:(y+1)*w]
+        counts=[sum(row[a*w//20:b*w//20]) for a,b in ((2,8),(8,10),(10,13),(13,15),(15,19))]
+        if counts[0]>=3 and counts[2]>=2 and counts[4]>=2 and counts[1]+counts[3]<=2 and sum(row)<w//2:
+            ranks.append(y)
+    paired_rows=sum(i==0 or y>ranks[i-1]+1 for i,y in enumerate(ranks))
+    return dict(width=w,height=h,pixels=w*h,ink=sum(ink),paired_rows=paired_rows,
+                orientation="portrait" if h>w else "landscape" if w>h else "square")
+
+
+def coarse_inventory(data,request,catalog_root,*,layout=False):
+    """Read bounded page cues in the existing worker. Text here is a routing hint only."""
+    from pypdfium2 import PdfDocument
+
+    SyntheticCatalog(catalog_root).require(data)
+    if digest(data)!=request.source.sha256 or len(data)!=request.source.byte_length:
+        raise ContractError("INSPECTION_SOURCE_MISMATCH")
+    started=time.perf_counter()
+    pages=[]
+    visual_ms=0.0
+    with PdfDocument(data) as document:
+        count=len(document)
+        if not 0<count<=1024:
+            raise ContractError("NAVIGATION_INVENTORY_LIMIT")
+        for number in range(min(count,INVENTORY_LIMIT if layout else 64)):
+            if request.execution.deadline.remaining_ms(now_ms=time.monotonic_ns()//1_000_000,
+                                                        clock_id="host-monotonic")<=0:
+                raise ContractError("DEADLINE_EXCEEDED")
+            with closing(document[number]) as page,closing(page.get_textpage()) as text:
+                chars=text.count_chars()
+                if chars>request.limits.max_glyphs_per_page:
+                    raise ContractError("NAVIGATION_TEXT_LIMIT")
+                content=text.get_text_range(errors="replace") if chars else ""
+                lines=content.splitlines()[:28]
+                folded_header=folded(" ".join(lines))
+                kinds=heading_kinds(folded_header)
+                normalized=folded(content)
+                compact=re.sub(r"[^A-Z0-9]","",normalized)
+                compact_kinds=[kind for kind,aliases in HEADINGS.items()
+                               if any(re.sub(r"[^A-Z0-9]","",folded(alias)) in compact for alias in aliases)]
+                toc="MUC LUC" in folded_header or "TABLE OF CONTENTS" in folded_header or len(kinds)>1
+                pages.append(dict(page=number+1,rotation=page.get_rotation(),text_chars=chars,
+                    heading_hints=kinds,contents_hint=toc,
+                    early_headings=heading_kinds(" ".join(lines[:12])),
+                    compact_headings=compact_kinds,ascii_letter_chars=len(re.findall("[A-Z]",compact)),
+                    toc_hints={kind:printed_toc_hints(lines,kind) for kind in kinds} if toc else {}))
+                if layout:
+                    body=" ".join(normalized.split())
+                    pages[-1].update(
+                        lexical_roles={kind:sum(alias in body or alias.replace(" ","") in compact for alias in aliases)
+                                       for kind,aliases in PAGE_ROLES.items()},
+                        replacement_chars=content.count("\ufffd"),
+                        private_use_chars=len(re.findall(r"[\ue000-\uf8ff]",content)),
+                        numeric_chars=sum("0"<=char<="9" for char in normalized))
+                    began=time.perf_counter()
+                    pages[-1]["thumbnail"]=thumbnail_layout(page)
+                    visual_ms+=(time.perf_counter()-began)*1000
+        labels=[label if label and label.isascii() and label.isdecimal() and 0<int(label)<=999 else None
+                for label in (document.get_page_label(i) for i in range(count))]
+    result=dict(status="OK",total_pages=count,inventory=pages,inventory_truncated=len(pages)<count,
+                bookmark_candidates=bookmark_candidates(data,count),pdf_labels=labels,rendered_pages=0)
+    result["metadata_ms"]=(time.perf_counter()-started)*1000
+    if layout:
+        result.update(thumbnail_ms=visual_ms,thumbnail_pixels=sum(row["thumbnail"]["pixels"] for row in pages),
+                      thumbnail_pages=len(pages),inventory_limit=INVENTORY_LIMIT)
+    return result
 
 
 def nested_image_placement(data, pages):
@@ -127,13 +222,17 @@ def summarize(page, *, statement=None):
     return result
 
 
-def window_worker(directory, catalog_root, start, count, *, note_scope=None, statement=None):
+def window_worker(directory, catalog_root, start, count, *, note_scope=None, statement=None, layout=False):
     payload = read_bounded(directory/"request.json", 64_000, expected_root=directory)
     strict_json(payload, 64_000)
     request = WorkerRequest.model_validate_json(payload)
     result = dict(request_sha256=digest(payload), source=request.source.model_dump(mode="json"))
     try:
         data = read_bounded(directory/"source.pdf", request.limits.max_source_bytes, expected_root=directory)
+        if start==count==0 and statement in HEADINGS:
+            result.update(coarse_inventory(data,request,catalog_root,layout=layout))
+            atomic_write(directory/"inspection.json", json.dumps(result).encode())
+            return 0
         if statement is not None and start==0 and count>1:
             from pypdfium2 import PdfDocument
 
@@ -184,20 +283,23 @@ def window_worker(directory, catalog_root, start, count, *, note_scope=None, sta
     return 0 if result["status"]=="OK" else 1
 
 
-def run_window(ac, worker, auth, request, data, start, count, *, note_scope=None, statement=None):
+def run_window(ac, worker, auth, request, data, start, count, *, note_scope=None, statement=None, layout=False):
     context = request.execution
     require_current_authorization(context, request.source.source_id.root, "process", auth)
     payload = request.model_dump_json().encode()
-    parent = worker.inputs(f"window-{start}", {"source.pdf": data, "request.json": payload})
+    began=time.perf_counter()
+    label=f"window-{start}" if count else "navigation-layout-inventory" if layout else "navigation-inventory"
+    parent = worker.inputs(label, {"source.pdf": data, "request.json": payload})
+    broker_ms=(time.perf_counter()-began)*1000
     remaining = context.deadline.remaining_ms(now_ms=time.monotonic_ns()//1_000_000, clock_id="host-monotonic")
     if not 0 < remaining <= 45_000:
         raise ContractError("DEADLINE_EXCEEDED")
     started = time.perf_counter()
     evidence = ac.execute(parent, worker.runtime, ["-I", "-B", str(worker.runtime/"profile_public_native.py"),
                         "--window-worker", str(parent), str(worker.catalog.root), str(start), str(count),
-                        *([note_scope] if note_scope else []),*([statement] if statement else [])],
+                        *([note_scope] if note_scope else []),*([statement] if statement else []),*(["layout"] if layout else [])],
                           worker.active,remaining,deadline_ms=context.deadline.monotonic_ms)
-    result = dict(start=start, count=count, wall_ms=(time.perf_counter()-started)*1000, worker=evidence)
+    result = dict(start=start, count=count, wall_ms=(time.perf_counter()-started)*1000, broker_ms=broker_ms,worker=evidence)
     if evidence["trigger"] is not None or evidence["active_processes"]!=0:
         return result | dict(status="FAILED", error=evidence["trigger"] or "WORKER_NOT_RECLAIMED")
     if not (parent/"inspection.json").is_file():
@@ -209,6 +311,28 @@ def run_window(ac, worker, auth, request, data, start, count, *, note_scope=None
             or (response["status"],evidence["exit_code"]) not in (("OK",0),("FAILED",1))):
         raise ContractError("STALE_NATIVE_RESULT")
     if response["status"]=="OK":
+        if count==0:
+            rows=response["inventory"]
+            count_total=response["total_pages"]
+            ceiling=INVENTORY_LIMIT if layout else 64
+            if (response["rendered_pages"]!=0 or not 0<count_total<=1024 or len(rows)!=min(count_total,ceiling)
+                    or response["inventory_truncated"]!=(len(rows)<count_total)
+                    or len(response["pdf_labels"])!=count_total
+                    or [row["page"] for row in rows]!=list(range(1,len(rows)+1))
+                    or any(row["rotation"] not in (0,90,180,270) or not 0<=row["text_chars"]<=request.limits.max_glyphs_per_page
+                           or not set(row["heading_hints"])<=set(HEADINGS) for row in rows)):
+                raise ContractError("NAVIGATION_INVENTORY_SCOPE")
+            if layout and (response["thumbnail_pages"]!=len(rows)
+                    or response["thumbnail_pixels"]!=sum(row["thumbnail"]["pixels"] for row in rows)
+                    or not 0<response["thumbnail_pixels"]<=THUMBNAIL_RENDER_PIXELS
+                    or any(not 0<t["width"]<=THUMBNAIL_EDGE or not 0<t["height"]<=THUMBNAIL_EDGE
+                           or t["width"]*t["height"]!=t["pixels"] or not 0<=t["paired_rows"]<=t["height"]
+                           or not 0<=t["ink"]<=t["pixels"] for t in (row["thumbnail"] for row in rows))):
+                raise ContractError("NAVIGATION_THUMBNAIL_SCOPE")
+            require_current_authorization(context, request.source.source_id.root, "process", auth)
+            if context.deadline.remaining_ms(now_ms=time.monotonic_ns()//1_000_000,clock_id="host-monotonic")==0:
+                return result | dict(status="FAILED",error="DEADLINE_EXCEEDED")
+            return result | response | {"inspection_sha256":digest(raw)}
         if statement is not None and start==0:
             count=min(count,response["total_pages"])
             result["count"]=count
@@ -264,6 +388,7 @@ def profile(source_root, windows):
     root.mkdir()
     report = dict(scope="owner-approved-public-DEV-technical-native-only",ocr_attempts=0,financial_admission=False,records=[])
     try:
+        ac.profile_preflight(run,report)
         runtime, work, catalog_path, broker = (root/x for x in ("runtime","work","catalog","broker"))
         for folder in (work,catalog_path,broker):
             folder.mkdir()
@@ -339,7 +464,8 @@ if __name__ == "__main__":
     if sys.argv[1:2]==["--window-worker"]:
         raise SystemExit(window_worker(Path(sys.argv[2]),Path(sys.argv[3]),int(sys.argv[4]),int(sys.argv[5]),
                                        note_scope=sys.argv[6] if len(sys.argv)>6 else None,
-                                       statement=sys.argv[7] if len(sys.argv)>7 else None))
+                                       statement=sys.argv[7] if len(sys.argv)>7 else None,
+                                       layout=sys.argv[8:]==["layout"]))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source_root",type=Path)
     parser.add_argument("--window",type=int,nargs=2,metavar=("START_INDEX","COUNT"))

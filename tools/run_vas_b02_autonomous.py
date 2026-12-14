@@ -43,6 +43,7 @@ from finagent.table_structure import assertion
 CANDIDATE = "1c2c6f42a0c98458b342d55504a20a85bc988b29d80510d2d2fdd8a2fdfa2d4a"
 SOURCE = "a70f448abc8aa61f0b6d25a281a1af4bf0d46d7309083d18556129cc53620450"
 OPERATION = "vas-b02-autonomous-execute"
+ISSUER = "CONG TY CO PHAN SUA VIET NAM"
 NOTE = ("20261208T005035Z-5b9c61763be64520a16e60f13d43d8f5", "726abe02b543415d919a1301e6f746309a0eccc1b7596caa1c0c9b90d2571b6c")
 BASIS = ("20261211T114252Z-c8ad22b7a36947d69c00e65a19be40bc", "69e11bb91ef4d0be6a565924b7517d9a2c910ee28ff545706cf843880ebd9d33")
 
@@ -84,18 +85,21 @@ def executable(candidate_path,review_path,runtime_path):
     for check in (NOTE,BASIS):
         if SourceRef.model_validate(load_run(*check)["source"])!=source:
             raise ContractError("B02_EXECUTION_CONTEXT_SCOPE")
+    if audited_vas_basis(load_run(*BASIS),source,ISSUER,2024) is None:
+        raise ContractError("B02_EXECUTION_CONTEXT_UNRESOLVED")
     return dict(kind="vas-b02-autonomous-current-1",status="OWNER_ACTIVATION_REQUIRED",operation=OPERATION,
         candidate=dict(path=candidate_path,sha256=CANDIDATE),review=review_path,runtime=dict(path=runtime_path,sha256=digest(raw)),
         runtime_inventory_sha256=fingerprint(runtime),registry_sha256=review["registry_sha256"],
         installations={name:record["installation_sha256"] for name,record in review["installations"].items()},
         code_sha256=pins,code_delta={name:dict(before=pin,after=pins[name]) for name,pin in body["code_sha256"].items() if pins[name]!=pin},
-        source=body["source"],period=body["period"],physical_page=body["physical_page"],policy_sha256=POLICY,
+        source=body["source"],issuer=ISSUER,period=body["period"],physical_page=body["physical_page"],policy_sha256=POLICY,
         notes=[list(NOTE)],audit_opinion=list(BASIS),budget=dict(work_ms=60000,ocr_calls=4,retries=0),financial_admission=False)
 
 
 class AutonomousExecution:
-    def __init__(self,path,sha256,context,authorizer,question):
+    def __init__(self,path,sha256,context,authorizer,question,*,shared_runtime=None,seal_publication=None):
         self.context,self.authorizer,self.question=context,authorizer,question
+        self.shared_runtime,self.seal_publication=shared_runtime,seal_publication
         self.sha256=sha256
         self.resource="vas-b02-autonomous-"+sha256
         self.require()
@@ -118,6 +122,13 @@ class AutonomousExecution:
 
     def stage(self,runtime,root,stack):
         self.require()
+        if self.shared_runtime is not None:
+            selected,stage,lease,pin=self.shared_runtime
+            if selected!=runtime or fingerprint({row["relative"]:row["sha256"] for row in stage["files"]})!=self.manifest["runtime_inventory_sha256"]:
+                raise ContractError("B02_EXECUTABLE_RUNTIME_PIN")
+            lease.require(pin)
+            self.runtime_lease,self.runtime_pin=lease,pin
+            return stage
         lease=stack.enter_context(RuntimeLease(root))
         stage=ac.stage(runtime,deadline=perf_counter()+480,phase_ms={},lease=lease)
         pin=fingerprint({row["relative"]:row["sha256"] for row in stage["files"]})
@@ -212,6 +223,7 @@ class AutonomousExecution:
             pixels=service.read_raster(ctx,parent.job_id,window.start)
             cells,crops=self.verify_discovery(source,result.pages[0].raster,pixels,header,columns,layout_cells,rows,
                                             units,basis,verified["period"],formulas,targets)
+            report["discovered_crop_pins"]={cell.item_id:cell.input_sha256 for cell in cells}
             for _ in ENGINES:
                 ledger.debit("physical")
                 ledger.debit("total")
@@ -221,7 +233,7 @@ class AutonomousExecution:
             self.require(source)
             checkpoint=fingerprint([parent.result_sha256,*[entry["checkpoint"] for entry in report["ocr"]]])
             approval=ReportedFlowApproval(source=source,principal=ctx.principal_id,authorizer_ref=ctx.authorizer_ref,
-                entity=entity,period=self.period,root=self.broker,parent_id=parent.job_id,jobs=jobs,
+                entity="VNM",period=self.period,root=self.broker,parent_id=parent.job_id,jobs=jobs,
                 registry_sha256=bundle_digest(self.registry),cells=cells,financial=FinancialApproval(
                     template=fingerprint(FLOW_ROWS["B02"]),rules=fingerprint(tuple(r for r in RULES if r[1]=="B02")),
                     numeric_profile=fingerprint(FLOW_NUMERIC_PROFILE.model_dump(mode="json")),definitions=DEFINITIONS_SHA256),
@@ -231,6 +243,11 @@ class AutonomousExecution:
             store=FinancialStore(self.broker,service,FLOW_NUMERIC_PROFILE,coordinator=coordinator,
                 installations={install.installation_id:pin for install,pin in self.installations.values()},as_reported=approval,execution=ctx)
             agent,index,ref,selection,receipt=deliver(store,ctx,approval,parent,(self.question,),report)
+            if self.seal_publication is not None:
+                self.seal_publication(store,ctx,ref,report)
+            expired=ctx.model_copy(update={"deadline":ctx.deadline.model_copy(update={"monotonic_ms":1})})
+            report["controls"]["expired"]=denied(lambda:agent.verifier.deliver(expired,receipt.receipt,selection),
+                                                 "AS_REPORTED_AUTH_SCOPE")
             auth.active=False
             report["controls"]["revoked_receipt"]=denied(lambda:agent.verifier.deliver(ctx,receipt.receipt,selection),"AUTHORIZATION_DENIED")
             report["controls"]["revoked_retrieval"]=denied(lambda:index.search(ctx,[ref]),"AUTHORIZATION_DENIED")
@@ -274,9 +291,10 @@ class AutonomousExecution:
         return tuple(cells),crops
 
 
-def execute(path,sha256,context,authorizer,question):
-    activation=AutonomousExecution(path,sha256,context,authorizer,question)
-    return navigate([activation.candidate["source_path"],activation.source.sha256,"--scope","consolidated","--entity","VNM",
+def execute(path,sha256,context,authorizer,question,*,shared_runtime=None,seal_publication=None):
+    activation=AutonomousExecution(path,sha256,context,authorizer,question,
+                                    shared_runtime=shared_runtime,seal_publication=seal_publication)
+    return navigate([activation.candidate["source_path"],activation.source.sha256,"--scope","consolidated","--entity",ISSUER,
         "--question",question,"--inspection-ocr","--progressive","--continue-cells"],admission=activation)
 
 

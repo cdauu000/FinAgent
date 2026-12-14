@@ -10,7 +10,7 @@ from .contracts.ocr import EvidenceSupportSet, lineage_relation
 from .native_numbers import normalize
 from .p0_grade_b import approved_candidate
 from .public_development import AsReportedApproval, ReportedFlowApproval
-from .statements import COLUMNS, EQUATIONS, POLICY, ROWS, TEMPLATE, fingerprint, validate_rules
+from .statements import COLUMNS, EQUATIONS, POLICY, ROWS, SUPPLEMENTAL_ROWS, TEMPLATE, fingerprint, validate_rules
 from .symbol_evidence import checkpoint_reading, rebuild_symbol_proof
 
 
@@ -266,8 +266,8 @@ def evaluate(observations, candidates, mapping_issues, profile, *, human_ref=Non
         outcome="NOT_EVALUATED" if not comparable else "PASS" if len({groups[k][0]["scaled"] for k in profit})==1 else "FAIL"
         record("C002",col,"profit_reconciliation",profit,outcome,
                "MATCHED_FLOW" if comparable else "TM14_AND_MATCHED_MOVEMENT_INTERVAL_REQUIRED",["B003","TM14","420b_flow_interval"])
-        missing = [(scope,col,name) for scope,rows in ROWS.items() for name,(code,role) in rows.items()
-                   if role != "memo" and (scope,col,name) not in groups]
+        missing = [(scope,col,name) for scope,rows in ROWS.items() for name,(_,role) in rows.items()
+                   if role != "memo" and (scope,name) not in SUPPLEMENTAL_ROWS and (scope,col,name) not in groups]
         incomplete=sorted(set(missing)|{k for k in blocked if k[1]==col})
         record("F004",col,"complete_synthetic_template",incomplete,"NOT_EVALUATED" if incomplete else "PASS",
                "REQUIRED_ROWS_MISSING_OR_BLOCKED" if incomplete else "DECLARED_ROWS_PRESENT",[".".join(k) for k in incomplete])

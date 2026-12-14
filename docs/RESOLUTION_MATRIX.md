@@ -118,3 +118,9 @@ Ngày27/11/2026 đã thực thi pure contracts/validators và synthetic tests th
 M0 targeted acceptance đã qua và owner đã giao controlled M1; [report](../artifacts/native/M1_IMPLEMENTATION_REPORT.md) ghi actual local ingestion/stores/worker/native/render/geometry/normalizer/table/handoff tests. Các partial implementation evidence nay rộng hơn foundation predicates; chưa đổi các finding disposition thành runtime closed.
 
 **RDP-01…26 trên reference document vẫn NOT_RUN/BLOCKED** vì real-input storage/rights/isolation gate chưa đạt; không đem synthetic tests thay các reference scenarios. Native body/signature/rotation/layering được kiểm bằng independent authored fixtures; chưa real financial accuracy, current production ACL, restricted identity/FS/network isolation, OCR/admission/Kernel/Agent/receipt/provider/benchmark. Không sửa hàng matrix lịch sử hoặc approve future choices.
+
+## 7. M2 targeted evidence delta (28/11/2026)
+
+Không mở lại65 findings hoặc master review. [M2 report](../artifacts/ocr/M2_IMPLEMENTATION_REPORT.md) bổ sung evidence cho boundary hiện có: AR-02 registry/candidate/artifact/lineage guards; AR-05 current auth/source/derivative checks; AR-13 parent/attempt/revision/dispatch/checkpoint fences; AR-14 bounded Windows worker/reclaim/profile. Chỉ partial implementation, không đổi thành full runtime closure. Dictionary/qualification/transitive rights và actual model profile còn BLOCKED; numeric/support predicates synthetic không financial admission.
+
+**RDP-01…26 vẫn NOT_RUN/BLOCKED trên reference**; no source reinterpretation, new reference parsing/labels, Gold hoặc holdout. Real security gates SECURITY S.5/S.10/S.11 không được nâng từ Job Object/unavailable-engine tests. Không thêm issue catalog hoặc owner authority cạnh tranh.

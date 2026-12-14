@@ -27,6 +27,36 @@ class FinancialApproval(FrozenModel):
     definitions: Sha256
 
 
+class JointReportedRead(FrozenModel):
+    """An exact two-original policy, consumed only by the comparative read path."""
+
+    sources: tuple[SourceRef, SourceRef]
+    periods: tuple[FlowPeriod, FlowPeriod]
+    entity: IdText
+    financial: FinancialApproval
+    reporting: AsReportedBasis
+    flow_policy: Sha256
+
+    def accepts(self,manifest,profile,periods):
+        from .manifest import manifest_hash
+        from .statements import fingerprint
+
+        by_source=dict(zip(self.sources,self.periods,strict=True))
+        return (len(by_source)==2 and len({source.tenant_id for source in by_source})==1
+            and tuple(periods)==self.periods and manifest_hash(manifest)==manifest.sha256
+            and manifest.entity==self.entity and manifest.scope=="consolidated" and manifest.selection=="explicit-original"
+            and manifest.tenant==self.sources[0].tenant_id.root
+            and manifest.profile_sha256==fingerprint(profile.model_dump(mode="json"))
+            and (manifest.template_sha256,manifest.rules_sha256,manifest.profile_sha256,manifest.definitions_sha256)
+                ==(self.financial.template,self.financial.rules,self.financial.numeric_profile,self.financial.definitions)
+            and getattr(manifest,"reporting",None)==self.reporting and len(manifest.selected)==2
+            and {item.snapshot.source for item in manifest.selected}==set(by_source)
+            and all(item.snapshot.revision==1 and item.replaces is None for item in manifest.selected)
+            and all(f.period==by_source.get(f.snapshot.source) and f.statement=="B02" and f.currency=="VND"
+                and f.multiplier.value=="1" and f.basis=="VAS" and f.reporting==self.reporting
+                and f.precision==self.reporting.pre_presentation_precision for f in manifest.facts))
+
+
 class CheckpointFixtureApproval(FrozenModel):
     """Exact host-authorized checkpoint pair for authored B01 integration."""
     source: SourceRef

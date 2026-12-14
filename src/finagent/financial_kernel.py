@@ -46,7 +46,8 @@ REGISTRY = {
     ("ocf_current_liabilities","default"):Definition(("Operating",),("CurrentLiabilities",)),
     ("ocf_total_assets","default"):Definition(("Operating",),("Assets",)),
 }
-FLOW = dict.fromkeys(("Pretax","InterestMemo","Sales","Returns","Cost","Revenue","Gross","NetProfit","ParentProfit"),"B02") | {"Operating":"B03"}
+FLOW = dict.fromkeys(("Pretax","InterestMemo","Sales","Returns","Cost","Revenue","Gross","NetProfit","ParentProfit",
+                      "OperatingProfit"),"B02") | {"Operating":"B03"}
 SELECTORS = {"CurrentAssets":"100","CurrentLiabilities":"310","Inventory":"140","Cash":"110",
              "ShortInvestments":"120","Receivables":"131","TotalReceivables":"130","Assets":"280","Debt":"300",
              "Equity":"400","Pretax":"50","InterestMemo":"24","Cost":"11","Revenue":"10","Gross":"20",
@@ -120,14 +121,15 @@ def kernel_policy(manifest,profile,*,public_development=None,as_reported=None):
             and all(r.snapshot.source==public_development.source for r in manifest.selected))
 
 
-def reported_revenue_point(manifest,profile,period,*,public_development=None):
-    """Bind an exact revenue point for the synthetic comparative calculation."""
-    result=dict(manifest=manifest.sha256,concept="Revenue",definition="reported-revenue-point-1",
+def reported_revenue_point(manifest,profile,period,*,public_development=None,concept="Revenue"):
+    """Bind an exact admitted amount for controlled comparisons."""
+    result=dict(manifest=manifest.sha256,concept=concept,definition=f"reported-{concept.lower()}-point-1",
                 period=period.model_dump(mode="json"))
-    if public_development is not None or not kernel_policy(manifest,profile):
+    if (concept not in ("Revenue","Gross","Cost","NetProfit","Pretax","OperatingProfit","Operating")
+            or public_development is not None or not kernel_policy(manifest,profile)):
         result.update(status="POLICY_UNAPPROVED")
     else:
-        fact,status=fact_for(manifest,Requirement(concept="Revenue",period=period))
+        fact,status=fact_for(manifest,Requirement(concept=concept,period=period))
         if status:
             result.update(status=status)
         elif fact.precision.kind!="exact" or any(

@@ -177,6 +177,49 @@ def rule_free_cell_columns(image):
     return left,right
 
 
+def detached_rule_crop(image, raw, symbols):
+    """Return a pixel rectangle only when every removed glyph is a detached rule."""
+    if not 1 <= len(symbols) <= 128 or len(raw) > 256:
+        return None
+    columns = rule_free_cell_columns(image)
+    if columns is None:
+        return None
+    left, right = columns
+    width, height = image.size
+    if any(not isinstance(symbol, dict) for symbol in symbols):
+        return None
+    glyphs = [symbol.get("text") for symbol in symbols]
+    if any(type(char) is not str or len(char) != 1 for char in glyphs):
+        return None
+    if glyphs != list("".join(raw.split())) or "|" not in glyphs:
+        return None
+    if not any(char.isascii() and char.isdecimal() for char in glyphs):
+        return None
+    if any(re.fullmatch(r"[0-9.,()+|−-]", char) is None for char in glyphs):
+        return None
+    line = symbols[0].get("line")
+    if type(line) is not int:
+        return None
+    with image.convert("L") as gray:
+        for symbol, char in zip(symbols, glyphs, strict=True):
+            box = symbol.get("box")
+            if (symbol.get("line") != line or not isinstance(box, (tuple, list)) or len(box) != 4
+                    or any(type(edge) is not int for edge in box)):
+                return None
+            x0, y0, x1, y1 = box
+            if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
+                return None
+            with gray.crop(tuple(box)) as glyph:
+                if not sum(glyph.histogram()[:128]):
+                    return None
+            if char == "|":
+                if not ((x1 <= left or x0 >= right) and y0 <= 1 and y1 >= height - 1):
+                    return None
+            elif not left <= x0 < x1 <= right:
+                return None
+    return left, 0, right, height
+
+
 def recovery_targets(comparison, rows, source, physical_page):
     """Choose only unresolved cells from a prior source-bound engine comparison."""
     if (comparison.get("source")!=source or comparison.get("page")!=physical_page

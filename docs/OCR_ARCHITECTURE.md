@@ -1,6 +1,6 @@
 # Adaptive Multi-tier OCR — kiến trúc, điều phối và kiểm chứng
 
-**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 27/11/2026 · **Trạng thái:** đặc tả khởi tạo đề xuất, chưa triển khai.
+**Phiên bản:** Master Design Package 3.0 / standalone draft · **Ngày:** 28/11/2026 · **Trạng thái:** M1 native đã có controlled evidence; M2 partial implementation, engine qualification/full exit BLOCKED; future tiers vẫn draft.
 
 ## 5. OCR chồng OCR: thiết kế nhiều tầng thích ứng
 
@@ -8,11 +8,11 @@
 
 | Tầng | Mục tiêu | Engine ứng viên | Điều kiện sử dụng |
 |---|---|---|---|
-| T0 Native | Đọc glyph/text/geometry trực tiếp, không inference | pdfplumber/pdfminer + PDFium renderer | Native text có chất lượng và geometry; PDF lai chỉ đọc vùng phù hợp |
-| T1 Lightweight primary | Text detection/recognition, đọc ô scan | PaddleOCR mobile, Latin recognition; RapidOCR backend thay thế | Scan/lai hoặc native không đáng tin |
-| T2 Structural intelligence | Xác định lưới, header, column role, nối bảng | Geometry rules + PP-StructureV3 hoặc Docling | Bảng không kẻ, header nhiều tầng, lệch cột, mất dòng |
-| T3 Independent verification | Đọc cùng vùng bằng engine khác lineage | Tesseract vie/eng, VietOCR khi cần | Mọi ô OCR trước khi đạt A/B cần đường đọc độc lập; batch theo vùng |
-| T4 Escalation | Đọc lại crop, DPI/ảnh thay thế, engine mạnh hơn | PaddleOCR server, alternative table parser; local PaddleOCR-VL tùy chọn | Xung đột, chữ nhỏ, nhiễu, cấu trúc khó; chỉ theo budget |
+| T0 Native | Đọc glyph/text/geometry trực tiếp, không inference | PDFium/Pillow hiện có | Native text có chất lượng và geometry; PDF lai chỉ đọc vùng phù hợp |
+| T1 Lightweight primary | Text detection/recognition, đọc ô scan | Một PaddleOCR Mobile candidate; language/dictionary phải qualification | Scan/lai hoặc native không đáng tin; M2 CPU-first |
+| T2 Structural intelligence | Xác định lưới, header, column role | Geometry/anchor trước; advanced structure model chỉ xét M6 sau ablation/rights | M3 nối bảng; M2 không thêm PP-Structure/Docling |
+| T3 Independent verification | Đọc cùng vùng bằng engine khác lineage | Một Tesseract vie/eng candidate trong M2 | Numeric OCR dự định admission về sau luôn cần independent reading, không chỉ confidence thấp |
+| T4 Escalation | Đọc lại crop, DPI/ảnh thay thế; engine mạnh hơn về sau | M2 dùng crop/Raw-Clean hữu hạn; advanced model chỉ M6 sau ablation/rights | Xung đột, chữ nhỏ, nhiễu; trong shared parent budget |
 | T5 Financial evidence and review | Định dạng, mapping, rules, candidate selection, human review | FinAgent custom | Mọi fact, native lẫn OCR |
 
 Độc lập là thuộc tính **lineage của mô hình + đường đọc**, không phải tên package. RapidOCR sử dụng lại trọng số Paddle thì thuộc cùng nhóm, không tính thành hai phiếu. PP-Structure/Docling có thể gọi lại cùng recognizer. Preprocessing khác hoặc chạy lại cùng engine là repeatability evidence, không là independent consensus. Tesseract đọc khác kiến trúc nhưng vẫn chia sẻ ảnh và lỗi crop, nên không bảo đảm độc lập thống kê. Kết quả hai engine giống nhau chỉ tăng bằng chứng, không chứng minh đúng tuyệt đối.
@@ -57,22 +57,22 @@
 
 | Thành phần | Lựa chọn ban đầu | Ghi chú |
 |---|---|---|
-| PDF parsing | pdfplumber/pdfminer.six | Ứng viên native text/geometry |
-| PDF raster | PDFium qua pypdfium2/Pillow; OpenCV khi cần | Cần pin package/license thật; đánh giá lựa chọn khác theo giấy phép và hiệu năng |
-| OCR chính | PaddleOCR PP-OCR mobile với model Latin có tiếng Việt | Candidate mặc định dev; không kết luận tốt nhất trước đo |
+| PDF parsing | PDFium qua pypdfium2 hiện có | Không bắt cài pdfplumber/pdfminer nếu chưa có nhu cầu đã chứng minh; không PyMuPDF |
+| PDF raster | PDFium/Pillow composed raster | Geometry/dimensions/coverage/affine thật; không bắt thêm application OpenCV |
+| OCR chính | Một PaddleOCR Mobile với recognizer/dictionary chứng minh phù hợp tiếng Việt | Exact candidate còn gate; dictionary thiếu ký tự thì không qualification hoặc ép oracle |
 | OCR thứ hai | Tesseract `vie`/`eng`, numeric crop profile | Lineage khác; thực nghiệm numeric-only và nhãn tiếng Việt |
-| Table baseline | Geometry/anchor rules + PP-StructureV3 theo yêu cầu | Không bắt toàn pipeline heavy chạy ở mỗi trang |
-| Parser thay thế | Docling | Tích hợp sau khi baseline có lỗi structure cần giải quyết; tránh trùng OCR backend |
-| CPU alternate | RapidOCR/ONNX Runtime | A/B cùng weights để đo latency, RAM; không tính phiếu độc lập |
-| Vietnamese alternative | VietOCR | Nhãn khó, text crop; cần detector/geometry khác; đánh giá model license |
-| Advanced local OCR | PaddleOCR server; local PaddleOCR-VL khi được phép | Optional bundle, GPU nếu có; VLM không làm nguồn số duy nhất |
-| Parser thử nghiệm | MinerU, Surya, Table Transformer | Chưa nằm trong minimal install; chỉ đưa vào khi có lỗi và license/cost phù hợp |
+| Table baseline | Geometry/anchor rules | Reuse đủ evidence; M3 stitching/typed mapping |
+| Parser thay thế | Docling, PP-Structure | Chỉ xem xét M6 khi dev ablation chứng minh cần và có rights |
+| CPU alternate | RapidOCR/backend alternatives | M6 ablation; cùng weights không independent vote |
+| Vietnamese alternative | VietOCR | M6 ablation/rights; không thêm recognizer thứ ba trong M2 |
+| Advanced local OCR | Server OCR, local VLM | M6 ablation/rights; không default install hoặc nguồn số duy nhất |
+| Parser thử nghiệm | MinerU, Surya | M6 ablation/rights; không model zoo hoặc nhiều profile riêng trong M2 |
 
 Những capability mô tả ở bảng là candidate hypotheses từ baseline; historical technical links ở PRE_PROJECT_REPORT §23.8 chưa được xác minh lại trong task này. Chưa có actual artifact/license/OS qualification, không xác nhận accuracy tài chính/RAM/capability hiện hành chỉ từ tên engine. Không chốt release/model mới nhất, không mặc định giấy phép code bao phủ weights và transitive data.
 
 ### 6.2 Engine selection là quyết định thực nghiệm, không theo marketing
 
-Baseline dev: pdfplumber + PDFium + Paddle mobile + Tesseract + geometry. Thêm PP-Structure khi geometry không đủ. Mỗi engine thêm cần so với baseline trên cùng dev set, cùng input quality, cùng máy, cold/warm, điều kiện acceptance giống nhau. Đo không chỉ CER mà exact numeric cell, mapping period/scope, silent errors, coverage, latency, peak RSS/VRAM và số lần review. Không giữ engine nếu chỉ tăng footprint mà không tăng năng lực/giảm chi phí có ý nghĩa.
+Baseline M2: PDFium/Pillow + một Paddle Mobile + một Tesseract + geometry. Exact artifact phải qua rights/language/runtime gate; tên Latin không chứng minh đọc đủ tiếng Việt. Model nâng cao chỉ thêm ở M6 sau dev ablation và rights. Mỗi engine thêm cần so với baseline trên cùng dev set, cùng input quality, cùng máy, cold/warm, điều kiện acceptance giống nhau. Đo không chỉ CER mà exact numeric cell, mapping period/scope, silent errors, coverage, latency, peak RSS/VRAM và số lần review. Không giữ engine nếu chỉ tăng footprint mà không tăng năng lực/giảm chi phí có ý nghĩa.
 
 ### 6.3 Registry cho model cục bộ (đề xuất)
 
@@ -82,14 +82,16 @@ Tách `OcrEngineRegistry` khỏi `model-registry/1` của Gateway để không l
 
 ## 7. Pipeline đọc tài liệu và bảng tài chính (S0–S10 cập nhật)
 
+S0–S10 là logical stages của end-to-end design; T0–T5 là capability tiers, không sáu inference tuần tự. M2 chỉ thực hiện subset native handoff/OCR/crop/worker/lexical candidates. CT1 (hypothesis trước structure) và CT2 (resolve fact/table/row/column trước financial conversion) là hai thời điểm của cùng ContextBinding; không hai schema/service. Chưa đủ evidence thì giữ unresolved; S6 stitching và typed mapping/validation thuộc M3.
+
 | Stage | Input → Output | Điều kiện hoàn tất/quality checks |
 |---|---|---|
 | S0 Document triage | DocumentRef → PagePlan[] | File type, page count, native glyph coverage, image fraction, orientation, script, page class; route từng vùng, lý do và unknown |
 | S1 Prepare image | PageRef + RenderPolicy → PreparedPage | Raster gốc/clean, DPI thực, cropbox/mediabox, rotation/deskew và affine thuận nghịch; ảnh gốc không mất |
 | S2 Layout | PreparedPage/native words → LayoutResult | Vùng table/header/footer/note/signature; không dùng chữ ký làm body; loại hành chính khỏi numeric index |
 | S3 Table | Layout + words → GridTable | Header, row/column roles, merged cells, code/note/value, multi-line label, continuation, confidence từng cấu trúc |
-| S4 OCR | CellBatch → CellReading[] | Nhiều lineage khi cần, raw, crop/source ref, per-reading quality, missing/unreadable explicit |
-| S5 Normalize | RawNumericCell + Locale/UnitContext → NormalizationResult | Locale vi-VN hoặc đã nhận diện; integer VND/Decimal per measure; no float; unit evidence; không sửa raw |
+| S4 OCR | CellBatch → CellReading[] | Independent support bắt buộc cho numeric OCR dự định admission; raw/input hash/source/attempt, missing/unreadable explicit |
+| S5 Normalize | RawNumericCell + explicit Locale/Role → NormalizationResult | M2 lexical integer/Decimal/source marks, không scale/financial-context guessing; financial conversion sau resolved binding ở M3 |
 | S6 Assemble | GridTable + metadata → DraftStatementBundle | B01 stock vs B02/B03 flow; nối trang; current/prior, Q/YTD, note linking; completeness |
 | S7 Semantic map | Draft + TemplateRegistry → mapped observations | versioned code mapping, aliases, parent, is_memo, measure/dimensions; code trùng/thiếu không đoán |
 | S8 Validate | Draft + RuleSet → ValidatedBundle | PASS/FAIL/NOT_EVALUATED/NOT_APPLICABLE theo rule, dependency-aware severity, grade và admission |
@@ -321,4 +323,22 @@ Native/scanned/hybrid/ambiguous/unsupported decisions có source/page/region evi
 
 [OcrRequirement](../src/finagent/contracts/native.py) giữ exact source/page/region/composed raster hash/dims/coverage/transform, item/task/attempt/context/budget/reasons/capabilities. engine_available=false, status NEEDS_OCR; không tạo OcrAdapter/OcrReading giả và không selected-engine task khi chưa có engine. M2 sẽ kiểm lại current auth/current attempt/rights/storage/isolation/engine qualification trước dispatch; M1 handoff không cấp quyền thực thi hoặc A/B support.
 
-Sampling/provenance và tolerance theo DATA_MODEL D.10. [RESOURCE_PROFILE](../artifacts/native/RESOURCE_PROFILE.json) là actual stage/process-tree measurements trên tiny authored PDFs, không OCR benchmark hay optimum concurrency profile. CPU-first, GPU unused. Chưa model download, Paddle/Tesseract/Orchestrator/Model Registry qualification hoặc M2 execution.
+Sampling/provenance và tolerance theo DATA_MODEL D.10. [RESOURCE_PROFILE](../artifacts/native/RESOURCE_PROFILE.json) là historical M1 stage/process-tree measurements trên tiny authored PDFs, không OCR benchmark hay optimum concurrency profile. Tại handoff M1 chưa tải/chạy OCR. Delta M2 ở O.7.
+
+### O.7 Controlled M2 consumer và qualification gate (28/11/2026)
+
+Current capability authority permits actual offline Paddle Mobile numeric/code/detection and Tesseract vie/eng qualification on authored fixtures. Paddle zero->O, dash UNREADABLE and full Vietnamese limitations remain BLOCKED. Tesseract PSM10 reads dash in Raw/Clean, which remain correlated. Native-first routing is unchanged. Actual Paddle polygons preserve input variant/hash and inverse source mapping; shared geometry is not independent evidence. ContextBinding stays UNKNOWN; M2 does not admit financial facts (F.6 remains canonical).
+
+Acquisition-only/no-inference/resource-NOT_RUN statements below describe historical handoff stages. Current measurements and limits: [capability profile](../artifacts/ocr/CAPABILITY_RESOURCE_PROFILE.json), [M2 report](../artifacts/ocr/M2_IMPLEMENTATION_REPORT.md). Owner approved aggregate512,000,000/child384,000,000 bytes and coordinator reserve128,000,000. Aggregate is polled coordinator private commit plus OS child Job peak commit, not an OS aggregate hard quota or RSS. Final RSS samples have explicit missing counts/PARTIAL; legacy incomplete sums are not full tree peaks. Cold=fresh process, warm=second item in the same runtime/batch; no warm pool or OS-cache-cold claim.
+
+Recovery fingerprint includes installation/mode/languages while retaining the same parent attempts/deadline. SDKs use verified server assets and child-local profile/cache/PATH plus Python socket denial; no global environment/OS network confinement claim. Exact synthetic runtime root is authorized by ASSUMPTIONS7.3; real/untrusted input remains BLOCKED.
+
+Owner đã giao M2.01–M2.03 sau conditional M1 checks; [M1 condition](../artifacts/ocr/M1_CONDITION.json) ghi observed preflight và authority, không full acceptance thay owner. [Coordinator](../src/finagent/ocr_coordinator.py) đọc committed NativeResult/current source/raster bytes/auth/revision, cấp fresh OCR task/attempt/lease với parent lineage và deadline nằm trong parent. Full CropBox route được reuse; native sạch bypass, hidden/no-image ambiguous có explicit unresolved/review. Không có financial publication.
+
+OcrAdapter.read vẫn là port duy nhất. Item binding thêm raster/variant/hash/geometry; fixed [dispatch/response](../src/finagent/contracts/ocr.py) là private IPC cho port, không protocol public thứ hai. Worker kiểm bytes/hash/dimensions và exact item IDs; model assets giữ read handle chặn write/delete suốt call. Raw/Clean là derivatives, không independent reading; lexical normalize cần explicit role/locale. Candidate-specific EvidenceSupportSet giữ conflict/sign/mark/context và cache ancestry, luôn admitted=false ở M2. Confidence/equation không admission.
+
+[Paddle/Tesseract adapters](../src/finagent/ocr_adapters.py) có đường SDK thật, lazy import và local assets; **chưa chạy inference** khi owner chỉ cho acquisition. Candidate → controlled qualification execution → qualified tách biệt: exact installation/rights/current owner receipt mới cho synthetic smoke; production vẫn cần RegistryBundle.require_engine_ready và QualificationVerifier hợp lệ. Không tự set qualified. Exact inventory/license/dictionary blockers ở [bundle review](../artifacts/ocr/BUNDLE_REVIEW.md); không auto-download. PaddleX ocr-core kéo OpenCV transitively là đề xuất runtime cần review riêng, không application dependency đã cài.
+
+Một local coordinator/root, CPU sequential, no queue. Shared attempts/no-progress qua engine và variant; retry chỉ transient trong parent cap; policy/auth/rights failure không retry. OCR/crop/input fault về S1/S4 tương ứng và fresh bound dispatch; worker failure không biến thành EMPTY. Không DAG engine/microservice/Agent framework. Immutable checkpoints dùng local JobStore, current auth/revision/attempt fence trước commit/read. Cancel/expiry không release resident accounting trước OS active_processes=0; restart giữ reservation chưa reclaim để reconcile, không tự suy đã chết.
+
+[Resource profile](../artifacts/ocr/RESOURCE_PROFILE.json) đo actual unavailable-worker/startup/timeout/cancel/bounded allocation/cleanup; cold=fresh process, warm/model load/inference **NOT_RUN/BLOCKED**. RAM384MB là existing authorized synthetic child cap, không measured model cap hoặc whole-application aggregate cap. Coordinator buffers và engine residency calibration còn thiếu; không claim M2.03 full resource PASS. RSS polling và Job committed bytes ghi riêng; temp quota polling, thread hints không OS hard limits. Real/untrusted gate theo SECURITY S.5/S.10/S.11; không full sandbox hoặc tài liệu thật từ catalog-only path. Full M2 exit còn BLOCKED, không tự chuyển M3.

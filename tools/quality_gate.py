@@ -92,7 +92,7 @@ def main() -> int:
             "not_os_network_isolation":True}
     save(run_artifact,"QUALITY_GATE.json",report)
     for name in ("M7_LOAD.json","M7_RESTART.json","PUBLIC_CHECKPOINT_INTEGRATION.json","AS_REPORTED_EXECUTION.json",
-                 "COMMITTED_SYMBOL_EXECUTION.json"):
+                 "COMMITTED_SYMBOL_EXECUTION.json","FRESH_JOINT_DELIVERY.json"):
         matches=list(temp.glob(f"*/{name}"))
         if len(matches)==1:
             save(run_artifact,name,json.loads(matches[0].read_bytes()))
