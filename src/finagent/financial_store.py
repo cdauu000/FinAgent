@@ -15,7 +15,8 @@ from .financial_validation import evaluate, evaluate_reported
 from .local_store import ControlledAuthorizer, safe_path
 from .public_development import AS_REPORTED, AsReportedApproval, CheckpointFixtureApproval, FinancialApproval, ReportedFlowApproval, VERIFIED_JSON, require_profile
 from .registry import bundle_digest
-from .statements import EQUATIONS, LAYOUT, POLICY, ROWS, TEMPLATE, fingerprint, map_pages, note_evidence
+from .statements import (EQUATIONS, INDIRECT_ROWS, INDIRECT_TEMPLATE_ROWS, LAYOUT, POLICY, ROWS, TEMPLATE,
+                         fingerprint, map_pages, note_evidence, review_notes)
 
 DDL = """
 CREATE TABLE IF NOT EXISTS revisions (
@@ -273,12 +274,14 @@ class FinancialStore:
             eligible=any(e["reason"] is None for e in eligibility)
             if fixture and (len(eligibility)!=len(fixture.columns) or any(e["reason"] is not None for e in eligibility)):
                 raise ContractError("OCR_RECOVERY_EVIDENCE_INCOMPLETE")
+            narrative_pages,section_notes=review_notes(result.pages) if reported is None else ((),[])
             if reported:
                 obs,rows,ocr_proofs=reported_rows(ocr_summary,reported,self.coordinator.registry,self.profile)
                 issues=[]
             else:
                 obs,rows,issues = map_pages(result,self.profile,hybrid_slots={} if eligible else None,hybrid_native=eligible,
-                                           checkpoint_b01=fixture is not None)
+                    checkpoint_b01=fixture is not None,narrative_pages=narrative_pages,
+                    indirect_cash_flow=self.policy_pin is None and not self.p0_hybrid and source.tenant_id.root=="synthetic")
                 ocr_proofs=set()
                 for observation,candidate in grade_b_rows(ocr_summary,rows,self.profile,checkpoint_b01=fixture is not None):
                     if fixture and candidate["column"] not in fixture.columns:
@@ -347,7 +350,7 @@ class FinancialStore:
                     raise ContractError("OCR_RECOVERY_DEPENDENCY_INCOMPLETE")
             evidence.update(observations=obs,candidates=rows,ocr=ocr,issues=evaluation["issues"],
                             repairs=evaluation["repairs"],rules=evaluation["rules"])
-            notes = [note for page in result.pages for note in note_evidence(page)]
+            notes = [note for page in result.pages for note in note_evidence(page)]+section_notes
             if notes:
                 evidence["narrative"] = notes
             if review is not None:
@@ -358,10 +361,12 @@ class FinancialStore:
             namespace=self.snapshot_ref(source,rev,"0"*64).namespace
             for fact in evaluation["facts"]:
                 fact["namespace"]=namespace
+            has_indirect=any(row["statement"]=="B03" and row["concept"] in INDIRECT_ROWS for row in rows)
+            template_rows=INDIRECT_TEMPLATE_ROWS if has_indirect else ROWS
             body = dict(namespace=namespace,source=source.model_dump(mode="json"),revision=rev,
                         previous=head["pin"] if head else None,selection="explicit-revision",policy=POLICY,template=TEMPLATE,
                         publisher=ctx.principal_id.root,
-                        template_sha256=fingerprint([LAYOUT,ROWS]),rules_sha256=fingerprint(EQUATIONS),
+                        template_sha256=fingerprint([LAYOUT,template_rows]),rules_sha256=fingerprint(EQUATIONS),
                         numeric_profile_sha256=fingerprint(self.profile.model_dump(mode="json")),
                         evidence_sha256=fingerprint(evidence),status="TOMBSTONED" if tombstone else evaluation["status"],
                         facts=[] if tombstone else evaluation["facts"],blocked=evaluation["blocked"],

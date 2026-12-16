@@ -333,7 +333,11 @@ def _extract_pdf(data, request, output, catalog, *, window=None, handoff=False):
                 if expected_w*expected_h*4>request.budget.ram_bytes//2:raise ContractError("RASTER_RAM_LIMIT")
                 rs=time.perf_counter()
                 with closing(page.render(scale=scale)) as bitmap:
-                    image=bitmap.to_pil().convert("RGB")
+                    image=bitmap.to_pil()
+                    if image.mode!="RGB":
+                        with image:
+                            converted=image.convert("RGB")
+                        image=converted
                     raster_bytes+=bitmap.stride*bitmap.height
                     transform=actual_transform(page,bitmap.width,bitmap.height)
                     # Hash identifies stored PNG bytes, not a plane or nominal DPI sample.

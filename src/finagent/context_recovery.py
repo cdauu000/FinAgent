@@ -11,6 +11,7 @@ from .contracts.execution import require_current_authorization
 from .contracts.geometry import RegionRef
 from .evidence_retrieval import bm25, fuse_ranks
 from .local_store import digest
+from .statements import CONTINUED, review_heading
 from .table_structure import SCALES, UNIT, assertion, folded
 
 
@@ -20,6 +21,15 @@ class ContextSpan(NamedTuple):
     level: str
     section: RegionRef | None = None
     heading: str = ""
+    continuation: RegionRef | None = None
+    continuation_text: str = ""
+
+    @classmethod
+    def from_note(cls,row):
+        return cls(row["text"].removeprefix("Narrative "),RegionRef.model_validate(row["region"]),"document",
+                   RegionRef.model_validate(row["section"]) if "section" in row else None,row.get("heading",""),
+                   RegionRef.model_validate(row["continuation"]) if "continuation" in row else None,
+                   row.get("continuation_text",""))
 
 
 QUERIES = {
@@ -44,7 +54,52 @@ CURRENCY_NOTE=re.compile(r"^DON VI TIEN TE KE TOAN CUA (?:CONG TY|TAP DOAN) LA (
 CAUSE_QUESTION=re.compile(r"^(?:VI SAO|TAI SAO|WHY|NGUYEN NHAN NAO KHIEN|DIEU GI KHIEN) (.+?)\s*[?.]?$")
 CHANGE=re.compile(r"\s+(TANG|GIAM|THAY DOI|INCREASED|DECREASED|CHANGED)\b")
 CAUSE_UNCERTAINTY=re.compile(r"\b(?:CO THE|DU KIEN|CHUA|KHONG|GIA DINH|MAY|MIGHT|EXPECTED|NOT|IF)\b")
+CAUSE_CONDITION=re.compile(r"\b(?:IF|UNLESS|NEU|GIA DINH)\b")
+CAUSE_OUTLOOK=re.compile(r"\b(?:FORECAST|PROJECTED|TARGET|PLAN|OUTLOOK|WILL|WOULD|SHOULD|"
+                         r"DU BAO|MUC TIEU|KE HOACH|TRIEN VONG|SE)\b")
 CAUSE_YEAR=re.compile(r"\b(?:FY\s*)?((?:19|20)[0-9]{2})\b")
+NARRATIVE_YEAR=re.compile(r"\b(?:FY\s*|(?:IN|TRONG|NAM)\s+)((?:19|20)[0-9]{2})\b")
+CAUSE_HEADING=re.compile(r"NOTE B09 \| ENTITY ([^|]+) \| SCOPE (SEPARATE|CONSOLIDATED) \| "
+                         r"FY((?:19|20)[0-9]{2}) (RESULTS|OUTLOOK|FORECAST|TARGET|PLAN)")
+
+
+def narrative_period(span,change_clause,entity,scope,verified_period=None):
+    """Resolve explicit period evidence within the scoped narrative excerpt."""
+    years=set(NARRATIVE_YEAR.findall(change_clause))
+    if not set(CAUSE_YEAR.findall(change_clause))<=years:
+        return "PERIOD_UNRESOLVED",years,None
+    evidence=None
+    section=review_heading(span.heading)
+    if section is not None:
+        key,owner,report_scope,period,mode=section
+        if span.section is None or owner!=folded(entity) or report_scope!=scope:
+            return "WRONG_CONTEXT",years,None
+        if mode not in ("ACTUAL","THUC TE"):
+            return "NON_ORIGINAL_ACTUAL",years,None
+        year=str(period.fiscal_year)
+        if (verified_period!=period or years and years!={year}):
+            return "WRONG_PERIOD",years,None
+        evidence=dict(region=span.section.model_dump(mode="json"),text_sha256=digest(span.heading.encode()),
+                      interval=period.model_dump(mode="json"))
+        if span.continuation:
+            marker=CONTINUED.fullmatch(folded(span.continuation_text))
+            if marker is None or marker[1]!=key:
+                return "WRONG_CONTEXT",years,None
+            evidence["continuation"]=dict(region=span.continuation.model_dump(mode="json"),
+                                          text_sha256=digest(span.continuation_text.encode()))
+        return "ACTUAL",{year},evidence
+    if span.heading.startswith("Note B09 | "):
+        match=CAUSE_HEADING.fullmatch(folded(span.heading))
+        if (not match or span.section is None or span.section.region_id==span.region.region_id
+                or span.section.page!=span.region.page or match[1]!=folded(entity) or match[2]!=scope.upper()):
+            return "WRONG_CONTEXT",years,None
+        if match[4]!="RESULTS":
+            return "PROSPECTIVE",years,None
+        if years and years!={match[3]}:
+            return "PERIOD_CONFLICT",years,None
+        evidence=dict(region=span.section.model_dump(mode="json"),text_sha256=digest(span.heading.encode()))
+        years={match[3]}
+    return "ACTUAL",years,evidence
 
 
 class CauseObjective(NamedTuple):
@@ -52,6 +107,14 @@ class CauseObjective(NamedTuple):
     change: str | None
     prospective: bool
     years: tuple[str,...]
+    aliases: tuple[str,...] = ()
+
+
+def legacy_calendar_year(period):
+    if period is None or period.kind!="flow" or period.period_type not in ("annual","other"):
+        return None
+    year=str(period.fiscal_year)
+    return year if period.start.isoformat()==year+"-01-01" and period.end.isoformat()==year+"-12-31" else None
 
 
 def cause_objective(question,*,source_labels=()):
@@ -221,18 +284,29 @@ class ScopedContextRecovery:
         self.authorize(ctx,"review" if tool in ("retrieve_context","expand_context") else "process")
         if tool=="read_context_ocr":
             self.authorize(ctx,"ocr-context")
-        spans=tuple(reader(ctx,objective))
+        spans=[]
+        for span in reader(ctx,objective):
+            if len(spans)==256:
+                raise ContractError("CONTEXT_RECOVERY_EVIDENCE")
+            spans.append(span)
         self.authorize(ctx,"read")
         self.authorize(ctx,"review" if tool in ("retrieve_context","expand_context") else "process")
         if tool=="read_context_ocr":
             self.authorize(ctx,"ocr-context")
         ledger.check(final=verify)
-        if (len(spans)>256 or len({span.region.region_id for span in spans})!=len(spans)
+        if (any(not isinstance(span,ContextSpan) for span in spans)
+                or len({span.region.region_id for span in spans})!=len(spans)
                 or any(span.region.page.source!=self.source or not 0<len(span.text)<=4096 or
                        span.level not in ("document","statement","header","column") or len(span.heading)>512 or
-                       span.section is not None and span.section.page!=span.region.page for span in spans)):
+                       len(span.continuation_text)>512 or
+                       (span.continuation is None)!=(not span.continuation_text) or
+                       (span.continuation is not None and (span.section is None or span.continuation.page!=span.region.page
+                        or span.continuation.region_id==span.region.region_id or span.section.page.source!=self.source
+                        or span.section.page.physical_number+1!=span.region.page.physical_number)) or
+                       (span.continuation is None and span.section is not None and span.section.page!=span.region.page)
+                       for span in spans)):
             raise ContractError("CONTEXT_RECOVERY_EVIDENCE")
-        return spans
+        return tuple(spans)
 
     def round(self,ctx,ledger,field,reader,tool,*,verify=False):
         spans=self.read_spans(ctx,ledger,field,reader,tool,verify=verify)
@@ -252,30 +326,64 @@ class ScopedContextRecovery:
             entity=self.entity,scope=self.scope,region=span.region.model_dump(mode="json"),text_sha256=digest(span.text.encode()),
             section=span.section.model_dump(mode="json") if span.section else None)
 
-    def cause_round(self,ctx,ledger,objective,reader,tool,*,verify=False,verified_year=None):
-        topic,change,prospective,years=objective
+    def cause_round(self,ctx,ledger,objective,reader,tool,*,verify=False,verified_year=None,verified_period=None):
+        topic,change,prospective,years,aliases=objective
         spans=self.read_spans(ctx,ledger,"cause",reader,tool,verify=verify)
         docs=[dict(id=span.region.region_id.root,snapshot=self.source.sha256,lexical=span.heading+" "+span.text,span=span)
               for span in spans if span.level in ("document","statement")]
-        ranked=bm25(docs,topic,fold_accents=True)
+        topics=tuple(sorted((topic,*aliases),key=lambda label:(-len(label),label)))
+        ranked=bm25(docs," ".join(topics),fold_accents=True)
         matches=[]
         bound=[]
         opposing=[]
-        direction={"TANG":"GIAM","GIAM":"TANG","INCREASED":"DECREASED","DECREASED":"INCREASED"}.get(change)
+        skipped={}
+        increasing=("TANG","INCREASED")
+        decreasing=("GIAM","DECREASED")
+        if change in increasing:
+            affirmative=increasing
+            opposites=(*decreasing,"KHONG TANG","DID NOT INCREASE")
+        elif change in decreasing:
+            affirmative=decreasing
+            opposites=(*increasing,"KHONG GIAM","DID NOT DECREASE")
+        else:
+            affirmative=(change,) if change else ()
+            opposites=()
+        opposition=re.compile(r"(?:"+"|".join(opposites)+r")\b") if opposites else None
         for doc in ranked:
             span=doc["span"]
             body=folded(span.text)
+            structured=review_heading(span.heading) is not None
+            excerpt=None
+            if structured:
+                # Retain the entire source region in the proof and classify its first sentence separately.
+                excerpt=re.split(r"(?<=[.!?])\s+",span.text,maxsplit=1)[0]
+                positive=re.split(r",? (?:not because of|khong phai do|không phải do)\b",excerpt,maxsplit=1,flags=re.I)[0]
+                if positive!=excerpt:
+                    excerpt=positive.rstrip(" ,")
+                    body=folded(excerpt)+"."
+                else:
+                    body=folded(excerpt)
             subject=re.sub(r"\bCUA (?:CONG TY|TAP DOAN)\b ","",body.removeprefix("THEO DO "),count=1)
-            prefix=f"{topic}{' SE' if prospective else ''} "
+            surface=next((label for label in topics if subject.startswith(label+" ")),None)
+            if surface is None:
+                continue
+            prefix=f"{surface}{' SE' if prospective else ''} "
             change_clause=re.split(r"\b(?:DO|VI|BECAUSE OF|DUE TO)\b|\. ",subject,maxsplit=1)[0]
-            printed_years=set(CAUSE_YEAR.findall(change_clause))
-            exact_year=verified_year is not None and printed_years=={verified_year}
+            context,printed_years,period_evidence=narrative_period(span,change_clause,self.entity,self.scope,verified_period)
+            if context!="ACTUAL" or CAUSE_CONDITION.search(body) or not prospective and CAUSE_OUTLOOK.search(body):
+                reason=context if context!="ACTUAL" else "NON_ACTUAL_LANGUAGE"
+                skipped[reason]=skipped.get(reason,0)+1
+                continue
+            year=verified_year if not structured else str(verified_period.fiscal_year)
+            exact_year=year is not None and printed_years=={year}
             if (verified_year is not None and not exact_year and (printed_years or years)
                     or verified_year is None and not set(years)<=printed_years):
+                skipped["WRONG_PERIOD"]=skipped.get("WRONG_PERIOD",0)+1
                 continue
-            if change and subject.startswith(prefix) and re.match(
-                    rf"(?:KHONG {change}|{direction or '(?!)'})\b",subject[len(prefix):]):
-                opposing.append(span)
+            if opposition and change_clause.startswith(prefix):
+                counter=opposition.match(change_clause[len(prefix):])
+                if (counter and not CAUSE_UNCERTAINTY.search(change_clause[len(prefix)+counter.end():])):
+                    opposing.append(span)
             if change is None or CAUSE_UNCERTAINTY.search(body):
                 continue
             if prospective:
@@ -287,27 +395,40 @@ class ScopedContextRecovery:
                         and not re.search(r"\b(?:DO|VI|BOI)\b",subject[len(marker):])
                         and (stated:=re.fullmatch(rf"{change} ([A-Z ]{{2,70}}) LA ([^.!?]{{5,}})\.",reason))
                         and topic.startswith(stated[1]+" ")):
-                    matches.append(span)
+                    matches.append((span,period_evidence,excerpt))
                 continue
-            if not body.startswith(topic+" "+change+" "):
+            stated=next((word for word in affirmative if body.startswith(surface+" "+word+" ")),None)
+            if stated is None:
                 continue
-            remainder=body[len(topic+" "+change)+1:]
-            # shortcut: accept a complete explicit clause; extend after measuring cross-span explanations.
+            remainder=body[len(surface+" "+stated)+1:]
             if re.fullmatch(r"(?:(?:TRONG|NAM|IN|BY) [A-Z0-9 ,.%]+ )?(?:DO|VI|BECAUSE OF|DUE TO) [^.!?]{5,}\.?",remainder) and body.endswith("."):
-                (bound if exact_year else matches).append(span)
+                (bound if exact_year else matches).append((span,period_evidence,excerpt))
         if bound:
             matches=bound
         if not verify:
-            ledger.trace.append(dict(tool=tool,field="cause",ranked=len(ranked),explicit=len(matches),opposing=len(opposing)))
+            ledger.trace.append(dict(tool=tool,field="cause",ranked=len(ranked),explicit=len(matches),opposing=len(opposing),
+                                     period_bound=len(bound),excluded=skipped))
         if opposing:
             return "CONFLICTING",None
-        if len(matches)!=1:
-            return ("CONFLICTING" if matches else "MISSING"),None
-        span,=matches
-        return "FOUND",dict(claim_type="SOURCE_STATED_CAUSE",source=self.source.model_dump(mode="json"),entity=self.entity,
-                            scope=self.scope,region=span.region.model_dump(mode="json"),
-                            text_sha256=digest(span.text.encode()),quote=span.text) | (
-                            {"prospective":True} if prospective else {}) | ({"fiscal_year":verified_year} if bound else {})
+        if not matches:
+            return "MISSING",None
+        if len(matches)>1 and not all(evidence and "interval" in evidence for _,evidence,_ in matches):
+            return "AMBIGUOUS",None
+        claims=[]
+        for span,evidence,excerpt in sorted(matches,key=lambda row:(row[0].region.page.physical_number,row[0].region.region_id.root)):
+            claim=dict(claim_type="SOURCE_STATED_CAUSE",source=self.source.model_dump(mode="json"),entity=self.entity,
+                       scope=self.scope,region=span.region.model_dump(mode="json"),
+                       text_sha256=digest(span.text.encode()),quote=span.text)
+            if prospective:
+                claim["prospective"]=True
+            if bound:
+                claim["fiscal_year"]=str(verified_period.fiscal_year) if excerpt is not None else verified_year
+                if evidence:
+                    claim["period_evidence"]=evidence
+            if excerpt is not None:
+                claim["attributed_sentence"]=excerpt
+            claims.append(claim)
+        return "FOUND",claims[0] | ({"additional_explanations":claims[1:]} if len(claims)>1 else {})
 
     def recover(self,ctx,ledger,field):
         if field not in QUERIES:

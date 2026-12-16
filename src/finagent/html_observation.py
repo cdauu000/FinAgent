@@ -1,11 +1,84 @@
-"""Resolve cash-flow questions from a bounded, byte-pinned public HTML report."""
-from calendar import month_name
+"""Typed HTML observations and document-only reasoning. No financial admission."""
 from datetime import date
 from decimal import Decimal
 import re
+from typing import Annotated, Literal, NamedTuple, Protocol
 
-from finagent.evidence_retrieval import bm25
+from pydantic import Field, StringConstraints
 
+from .contracts.base import ContractError, FrozenModel, IdText, PositiveInt, ShortText
+from .contracts.execution import AttemptRef, Deadline, ExecutionContext
+from .contracts.identity import SourceRef
+from .evidence_retrieval import bm25
+
+
+MAX_HTML_BYTES = 2_000_000
+MAX_HTML_REGIONS = 12_000
+MAX_HTML_RESPONSE_BYTES = 8_000_000
+MAX_HTML_TABLES = 512
+MAX_HTML_CELLS = 64
+MONTHS = ("", "January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December")
+ReportingBoundary = Literal["corporate", "department", "trust"]
+
+
+class HtmlObservationRequest(FrozenModel):
+    source: SourceRef
+    attempt: AttemptRef
+    deadline: Deadline
+
+
+class HtmlRegion(FrozenModel):
+    anchor: Annotated[str, StringConstraints(min_length=1,max_length=256,pattern=r"^[A-Za-z0-9_.:-]+$")]
+    hierarchy: tuple[ShortText, ...] = Field(min_length=1,max_length=4)
+    tag: Literal["tr", "p", "li"]
+    cells: tuple[Annotated[str, StringConstraints(max_length=16_384)], ...] = Field(min_length=1,max_length=MAX_HTML_CELLS)
+    table: Annotated[PositiveInt, Field(le=MAX_HTML_TABLES)] | None
+    row: Annotated[PositiveInt, Field(le=MAX_HTML_REGIONS)] | None
+    spans: bool
+
+
+class HtmlObservation(FrozenModel):
+    request: HtmlObservationRequest
+    regions: tuple[HtmlRegion, ...] = Field(max_length=MAX_HTML_REGIONS)
+
+
+class HtmlObserver(Protocol):
+    def observe(self, ctx: ExecutionContext, request: HtmlObservationRequest, *, cancel) -> HtmlObservation:
+        """Dispatch to the configured isolated worker or raise HTML_RUNTIME_UNAVAILABLE."""
+        ...
+
+
+class HtmlToolStep(NamedTuple):
+    targets: tuple[str, ...]
+    tool: Literal["observe_html"] = "observe_html"
+
+
+class HtmlToolResult(NamedTuple):
+    status: str
+    observation: HtmlObservation | None = None
+
+
+def verify_observation(request, observation):
+    report = HtmlObservation.model_validate(observation)
+    if report.request != request:
+        raise ContractError("HTML_OBSERVATION_STALE")
+    if sum(len(text.encode("utf-8")) for region in report.regions for text in region.cells)>MAX_HTML_BYTES:
+        raise ContractError("HTML_OBSERVATION_SIZE")
+    anchors, table_anchors, table, last_row = {}, {}, 0, 0
+    for region in report.regions:
+        if anchors.setdefault(region.anchor,region.hierarchy)!=region.hierarchy:
+            raise ContractError("HTML_OBSERVATION_ANCHOR_CONFLICT")
+        if region.tag!="tr":
+            if region.table is not None or region.row is not None or len(region.cells)!=1 or region.spans:
+                raise ContractError("HTML_OBSERVATION_REGION")
+            continue
+        if region.table is None or region.row is None or region.table<table or region.table==table and region.row<=last_row:
+            raise ContractError("HTML_OBSERVATION_TABLE_ORDER")
+        if table_anchors.setdefault(region.table,region.anchor)!=region.anchor:
+            raise ContractError("HTML_OBSERVATION_TABLE_SCOPE")
+        table,last_row=region.table,region.row
+    return report
 
 ROWS = {
     "Operating": r"(?:cash flows?|cash (?:in|out)flow(?:/\((?:in|out)flow\))?)(?: (?:from|by))? (?:operating|operations|revenue activities)\b",
@@ -33,9 +106,12 @@ DEPARTMENT = re.compile(r"\bdepartment(?:al)?(?: accounts)?\b|\bmain accounts?\b
 ENTITY_CAPTION = re.compile(r"^(?!notes\b)(.+?)\s+trust statement$",re.I)
 
 
-def scope_of(hierarchy):
+def scope_of(hierarchy) -> ReportingBoundary | None:
     if any(TRUST.search(title) for title in hierarchy):
         return "trust"
+    if any(re.search(r"\b(?:corporate accounts|(?:consolidated|group) (?:financial statements|accounts|cash flow statement))\b",title,re.I)
+           for title in hierarchy):
+        return "corporate"
     if any(re.fullmatch(r"(?:the |departmental )?accounts|(?:the )?financial statements", title, re.I)
            for title in hierarchy):
         return "department"
@@ -63,12 +139,14 @@ def columns(cells):
     return tuple(f"{start}-{end % 100:02d}" for start,end in years), all(GBP_THOUSAND.search(cell) for cell in cells[-2:])
 
 
-def source_index(parser, source_sha):
+def source_index(regions, source_sha):
     """Preserve physical table ownership and column headers before ranking rows."""
     rows, binding = [], {}
-    for index, (anchor, heading, tag, cells) in enumerate(parser.rows):
-        table, line, spans = parser.row_regions[index]
-        hierarchy = (*parser.parents[anchor], heading)
+    for index, region in enumerate(regions):
+        anchor,tag,cells=region.anchor,region.tag,region.cells
+        table,line,spans=region.table,region.row,region.spans
+        hierarchy=region.hierarchy
+        heading=hierarchy[-1]
         scope = scope_of(hierarchy)
         row = dict(id=index, snapshot=source_sha, scope=scope, heading=heading, hierarchy=hierarchy,
                    tag=tag, cells=cells, lexical=" ".join((*hierarchy, *cells)),
@@ -100,7 +178,9 @@ def source_index(parser, source_sha):
 def objective(question):
     if len(question)>500:
         return [],[],{}
-    scopes = [scope for scope,pattern in (("trust",TRUST),("department",DEPARTMENT)) if pattern.search(question)]
+    scopes = [scope for scope,pattern in (("trust",TRUST),("department",DEPARTMENT),
+              ("corporate",re.compile(r"\bcorporate accounts\b|\bconsolidated (?:accounts|statements)\b",re.I)))
+              if pattern.search(question)]
     matches = sorted((m.start(), concept) for concept,pattern in QUESTIONS.items() if (m:=re.search(pattern,question,re.I)))
     concepts = [concept for _,concept in matches]
     premise = {}
@@ -166,7 +246,7 @@ def financial_candidate(rows, question):
         return dict(result, reason="PERIOD_ENDPOINT_UNRESOLVED")
     (day,month,end_year), = dates
     try:
-        ends = [date(year,list(month_name).index(month.title()),int(day)).isoformat()
+        ends = [date(year,MONTHS.index(month.title()),int(day)).isoformat()
                 for year in (int(end_year),int(end_year)-1)]
     except ValueError:
         return dict(result, reason="PERIOD_ENDPOINT_UNRESOLVED")

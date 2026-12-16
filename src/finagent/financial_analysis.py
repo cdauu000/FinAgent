@@ -7,7 +7,7 @@ from .contracts.base import ContractError
 from .contracts.context import StockPeriod
 from .contracts.numeric import checked_divide,parse_decimal
 from .financial_kernel import calculate,fact_for,kernel_policy,reported_revenue_point
-from .statements import EQUATIONS,fingerprint
+from .statements import EQUATIONS,INDIRECT_CASH_MOVEMENTS,INDIRECT_NONCASH,INDIRECT_ROWS,INDIRECT_START,INDIRECT_SUBTOTAL,fingerprint
 
 
 B02_COMPARISON = {
@@ -17,7 +17,9 @@ B02_COMPARISON = {
     "gross_margin": ("percentage_point_change", "ratio"),
 }
 MARGIN_CONTRIBUTIONS = ("gross_margin_numerator_effect","gross_margin_denominator_effect")
-DEVELOPMENT_COMPARISONS = dict.fromkeys(("NetProfit","Pretax","OperatingProfit","Operating"),("absolute_change","VND")) | {
+STOCK_COMPARISONS = frozenset({"Inventory","TotalReceivables"})
+DEVELOPMENT_COMPARISONS = dict.fromkeys((*sorted(STOCK_COMPARISONS),"NetProfit","Pretax","OperatingProfit","Operating",
+                                       "FinancialCost"),("absolute_change","VND")) | {
     name:("percentage_point_change","ratio") for name in MARGIN_CONTRIBUTIONS}
 PERIOD_COMPARISONS = B02_COMPARISON | DEVELOPMENT_COMPARISONS
 
@@ -59,6 +61,83 @@ def cash_flow_reconciliation(facts,periods,entity,scope):
     return records
 
 
+def income_statement_bridge(facts,periods,entity,scope):
+    """Attribute the change in net profit to observed, signed income-statement operands."""
+    rule_ids=("B004.gross","B005.operating","B006.other","B006.pretax","B006.net")
+    rules=[(target,terms) for name,statement,target,terms in EQUATIONS if name in rule_ids and statement=="B02"]
+    concepts={target for target,_ in rules}|{term for _,terms in rules for _,term in terms}
+    operands=[]
+    missing=[]
+    for selected in periods:
+        rows=[f for f in facts if f["statement"]=="B02" and f["entity"]==entity
+              and f["context"]["scope"]==scope and f["context"]["period"]==selected and f["concept"] in concepts]
+        by_concept={f["concept"]:f for f in rows}
+        if len(by_concept)!=len(rows):
+            return dict(status="PARTIAL_EVIDENCE",reason="BRIDGE_CONFLICTING_OPERANDS")
+        missing.extend(dict(concept=c,period=selected) for c in sorted(concepts-by_concept.keys()))
+        operands.append(by_concept)
+    if missing:
+        return dict(status="PARTIAL_EVIDENCE",reason="BRIDGE_MISSING_OPERANDS",missing=missing)
+    dimensions={(row["context"]["currency"],row["context"]["unit_multiplier"]["value"],row["context"]["basis"],
+                 row["context"]["precision"]["kind"]) for rows in operands for row in rows.values()}
+    if len(dimensions)!=1 or next(iter(dimensions))[-1]!="exact":
+        return dict(status="PARTIAL_EVIDENCE",reason="BRIDGE_CONTEXT_MISMATCH")
+    before,after=({c:Fraction(row["value"]) for c,row in rows.items()} for rows in operands)
+    if any(amounts[target]!=sum(sign*amounts[term] for sign,term in terms)
+           for amounts in (before,after) for target,terms in rules):
+        return dict(status="PARTIAL_EVIDENCE",reason="BRIDGE_IDENTITY_MISMATCH")
+    weights={"NetProfit":1}
+    for target,terms in reversed(rules):
+        weight=weights.pop(target)
+        for sign,term in terms:
+            weights[term]=weights.get(term,0)+weight*sign
+    return dict(status="RECONCILED",kind="MATHEMATICAL_CONTRIBUTION",rules=rule_ids,
+        net_profit_change=str(after["NetProfit"]-before["NetProfit"]),periods=periods,
+        contributions=[dict(concept=concept,sign=weight,delta=str(after[concept]-before[concept]),
+                            contribution=str(weight*(after[concept]-before[concept])))
+                       for concept,weight in sorted(weights.items())],
+        fact_ids=[{c:row["candidate_id"] for c,row in sorted(rows.items())} for rows in operands])
+
+
+def profit_cash_bridge(facts,periods,entity,scope):
+    """Check both printed indirect-cash-flow totals before attributing a change."""
+    needed=set(INDIRECT_ROWS)|{"Operating"}
+    if len(periods)!=2 or any(period["kind"]!="flow" for period in periods):
+        return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_CONTEXT_MISMATCH")
+    operands=[]
+    missing=[]
+    for period in periods:
+        matching=[f for f in facts if f["statement"]=="B03" and f["entity"]==entity
+                  and f["context"]["scope"]==scope and f["context"]["period"]==period and f["concept"] in needed]
+        by_concept={f["concept"]:f for f in matching}
+        if len(matching)!=len(by_concept):
+            return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_CONFLICTING_OPERANDS")
+        missing.extend(dict(concept=name,period=period) for name in sorted(needed-by_concept.keys()))
+        operands.append(by_concept)
+    if missing:
+        return dict(status="PARTIAL_EVIDENCE",reason="MISSING_PROFIT_CFO_BRIDGE",missing=missing)
+    contexts={(row["context"]["currency"],row["context"]["unit_multiplier"]["value"],row["context"]["basis"],
+               row["context"]["precision"]["kind"]) for rows in operands for row in rows.values()}
+    if len(contexts)!=1 or next(iter(contexts))[-1]!="exact":
+        return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_CONTEXT_MISMATCH")
+    prior,current=({name:Fraction(row["value"]) for name,row in rows.items()} for rows in operands)
+    checks=[]
+    for amounts in (prior,current):
+        before_working_capital=amounts[INDIRECT_START]+sum(amounts[name] for name in INDIRECT_NONCASH)
+        operating=amounts[INDIRECT_SUBTOTAL]+sum(amounts[name] for name in INDIRECT_CASH_MOVEMENTS)
+        checks.append(dict(subtotal="PASS" if amounts[INDIRECT_SUBTOTAL]==before_working_capital else "FAIL",
+                           operating_cash="PASS" if amounts["Operating"]==operating else "FAIL"))
+    if any("FAIL" in check.values() for check in checks):
+        return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_IDENTITY_MISMATCH",periods=periods,checks=checks)
+    leaves=(INDIRECT_START,*INDIRECT_NONCASH,*INDIRECT_CASH_MOVEMENTS)
+    currency,unit,basis,_=next(iter(contexts))
+    return dict(status="RECONCILED",kind="MATHEMATICAL_CONTRIBUTION",start_concept=INDIRECT_START,
+        operating_cash_change=str(current["Operating"]-prior["Operating"]),periods=periods,checks=checks,
+        currency=currency,unit_multiplier=unit,basis=basis,
+        contributions=[dict(concept=name,contribution=str(current[name]-prior[name])) for name in leaves],
+        fact_ids=[{name:row["candidate_id"] for name,row in sorted(rows.items())} for rows in operands])
+
+
 def compare_b02(manifest, profile, target, periods,*,joint_reported=None):
     """Compare admitted inputs with exact Decimal cross-products before presentation."""
     development=target in DEVELOPMENT_COMPARISONS
@@ -73,8 +152,9 @@ def compare_b02(manifest, profile, target, periods,*,joint_reported=None):
               kernel_policy(manifest,profile) and manifest.tenant=="synthetic")
     if target not in PERIOD_COMPARISONS or not eligible or development and joint_reported is not None:
         return finish("BLOCKED","POLICY_UNAPPROVED")
-    if len(periods)!=2 or any(p.kind!="flow" for p in periods) or not comparable(periods,ytd=target=="Operating"):
-        return finish("BLOCKED","FLOW_WINDOWS_NOT_ALIGNED")
+    kind="stock" if target in STOCK_COMPARISONS else "flow"
+    if len(periods)!=2 or any(p.kind!=kind for p in periods) or not comparable(periods,ytd=target in ("Operating","Revenue") and not joint_reported):
+        return finish("BLOCKED","STOCK_YEAR_ENDS_NOT_ALIGNED" if kind=="stock" else "FLOW_WINDOWS_NOT_ALIGNED")
     concepts = comparison_concepts(target)
     # Read the exact operands directly. Per-period ratio outputs round for presentation.
     if joint_reported:
@@ -96,8 +176,8 @@ def compare_b02(manifest, profile, target, periods,*,joint_reported=None):
     if (len(context)!=1 or any(len({ref["pin"] for ref in inputs[i:i+len(concepts)]})!=1
                                for i in range(0,len(inputs),len(concepts)))):
         return finish("BLOCKED","INCOMPATIBLE_REPORTING_CONTEXT")
-    if periods[0].period_type=="ytd" and (len({ref["pin"] for ref in inputs})!=1
-            or any(ref["statement"]!="B03" for ref in inputs)):
+    if kind=="flow" and periods[0].period_type=="ytd" and (len({ref["pin"] for ref in inputs})!=1
+            or any(ref["statement"]!=("B03" if target=="Operating" else "B02") for ref in inputs)):
         return finish("BLOCKED","YTD_SOURCE_REVISION_MISMATCH")
     amounts = [Decimal(point["numerator"]) for point in points]
     variant,unit = PERIOD_COMPARISONS[target]

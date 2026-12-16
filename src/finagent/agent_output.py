@@ -6,17 +6,16 @@ import json
 import secrets
 from typing import NamedTuple
 
-from .agent_tools import calculation_request,check_answer_plan,financial_change_objectives,period_for,requirements
-from .context_recovery import CauseObjective,ContextSpan,ScopedContextRecovery
+from .agent_tools import calculation_request,check_answer_plan,financial_change_objectives,narrative_topics,period_for,requirements
+from .context_recovery import CauseObjective,ContextSpan,ScopedContextRecovery,legacy_calendar_year
 from .contracts.agent import AnswerDraft, AnswerSet, DraftNode
 from .contracts.analytics import AsReportedSnapshotManifest, Requirement
 from .contracts.base import ContractError
 from .contracts.execution import require_current_authorization
-from .contracts.geometry import RegionRef
 from .contracts.native import LocaleProfile
 from .contracts.publication import PublicDevSnapshotRef, SnapshotRef
 from .local_store import digest
-from .financial_analysis import cash_flow_reconciliation,compare_b02,exact,trend
+from .financial_analysis import cash_flow_reconciliation,compare_b02,exact,income_statement_bridge,profit_cash_bridge,trend
 from .financial_kernel import REGISTRY,calculate,fact_for
 from .manifest import manifest_hash
 from .native_numbers import normalize
@@ -228,12 +227,15 @@ class OutputVerifier:
         return decisions
 
     @staticmethod
-    def verify_document_cause(ctx,ledger,recovery,objective,claim,*,verified_year=None):
+    def verify_document_cause(ctx,ledger,recovery,objective,claim,*,verified_year=None,verified_period=None):
         state,observed=recovery.cause_round(ctx,ledger,objective,recovery.verify_lookup,"retrieve_context",verify=True,
-                                            verified_year=verified_year)
+                                            verified_year=verified_year,verified_period=verified_period)
         if state!="FOUND" or observed!=claim:
             raise ContractError("VERIFIER_CONTEXT_EVIDENCE")
-        return dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=observed,answer=observed["quote"])
+        ledger.trace.append(dict(event="NARRATIVE_SOURCE_REVERIFIED",region=observed["region"]["region_id"],
+                                 period_bound="fiscal_year" in observed))
+        return dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=observed,
+                    answer=observed.get("attributed_sentence",observed["quote"]))
 
     @staticmethod
     def verify_document_metadata(ctx,ledger,recovery,claim):
@@ -269,7 +271,7 @@ class OutputVerifier:
                     or passage.get("revision")!=ref.revision or passage.get("period") is not None):
                 raise ContractError("VERIFIER_NOTE_EVIDENCE")
             note=matches[0]
-            if (note["kind"]!="NARRATIVE_OBSERVATION" or not 0<len(note["text"])<=4096
+            if (note["kind"]!="NARRATIVE_OBSERVATION" or note.get("section") or not 0<len(note["text"])<=4096
                     or any(char.isnumeric() for char in note["text"])
                     or note["region"]["page"]["source"]!=ref.source.model_dump(mode="json")):
                 raise ContractError("VERIFIER_NOTE_EVIDENCE")
@@ -279,23 +281,39 @@ class OutputVerifier:
                         citation=dict(snapshot=ref.sha256,revision=ref.revision,region=note["region"],
                                       text_sha256=digest(note["text"].encode())))
 
-    def verify_bound_document_cause(self,ctx,ref,period,subject,claim):
+    def verify_bound_document_cause(self,ctx,ledger,ref,period,subject,objective,claim):
         self.store.authorize_output(ctx,"verify")
         with self.store.transaction() as db:
             self.check_sources(db,ctx,(ref,))
-            body,_,notes=self.store.projection(db,ctx,ref)
-            literal=claim["quote"]
-            quote_rows=[row for row in notes if row["text"]=="Narrative "+literal and row["region"]==claim["region"]]
+            body,_,notes=self.store.projection(db,ctx,ref,"review")
             if (ctx.tenant_id.root!="synthetic" or ref.source.model_dump(mode="json")!=claim["source"]
-                    or claim["fiscal_year"]!=str(period.fiscal_year) or len(quote_rows)!=1
-                    or digest(literal.encode())!=claim["text_sha256"]
+                    or claim["fiscal_year"]!=str(period.fiscal_year)
                     or not any((fact["entity"],fact["context"]["scope"],fact["context"]["period"])==
                                (claim["entity"],claim["scope"],period.model_dump(mode="json")) for fact in body["facts"])):
                 raise ContractError("VERIFIER_NOTE_CONTEXT")
+            state,observed=self.reopen_document_cause(ctx,ledger,ref,claim["entity"],claim["scope"],notes,
+                objective,period)
+            if state!="FOUND" or observed!=claim:
+                raise ContractError("VERIFIER_NOTE_CONTEXT")
             self.store.authorize_output(ctx,"deliver")
             self.store.authorize(ctx,ref.source,"read")
-            return dict(subject=subject,period=period.model_dump(mode="json"),snapshot=ref.sha256,revision=ref.revision,
-                        source_sha256=ref.source.sha256,text_sha256=claim["text_sha256"])
+            return self.narrative_binding(ref,period,subject,observed)
+
+    def reopen_document_cause(self,ctx,ledger,ref,entity,scope,notes,objective,period):
+        spans=tuple(ContextSpan.from_note(row) for row in notes)
+        reader=lambda *_:spans
+        port=ScopedContextRecovery(ref.source,entity,scope,self.store.native.blobs.authorizer,reader)
+        state,claim=port.cause_round(ctx,ledger,objective,reader,"retrieve_context",verify=True,
+                                   verified_year=legacy_calendar_year(period),verified_period=period)
+        ledger.trace.append(dict(event="CANONICAL_NARRATIVE_RECHECK",snapshot=ref.sha256,state=state,
+                                 period_bound=bool(claim and claim.get("fiscal_year"))))
+        return state,claim
+
+    @staticmethod
+    def narrative_binding(ref,period,subject,claim):
+        evidence={"period_evidence":claim["period_evidence"]} if claim.get("period_evidence") else {}
+        return dict(subject=subject,period=period.model_dump(mode="json"),snapshot=ref.sha256,revision=ref.revision,
+                    source_sha256=ref.source.sha256,text_sha256=claim["text_sha256"],**evidence)
 
     def check_admitted_inputs(self,db,ctx,manifest):
         for release in manifest.selected:
@@ -325,7 +343,9 @@ class OutputVerifier:
         target=outcome.target
         if relation and relation.variant in ("b02_period_comparison","synthetic_period_comparison"):
             if (claim is None or self.store.as_reported is not None or answer.selection is None
-                    or relation.periods!=answer.selection.periods or len(relation.periods)!=2):
+                    or relation.periods!=(period_for(target,answer.selection.periods)
+                        if relation.variant=="synthetic_period_comparison" else answer.selection.periods)
+                    or len(relation.periods)!=2):
                 raise ContractError("VERIFIER_SEMANTIC_PROOF")
             result=compare_b02(manifest,self.store.profile,target,relation.periods,
                                joint_reported=getattr(self.store,"joint_reported",None))
@@ -556,9 +576,11 @@ class OutputVerifier:
                     branch.update(status="VERIFIED_OBSERVATION",observation=outcome.get("relation"))
                 branches.append(branch)
             reconciliation=self.reasoning_reconciliation(db,ctx,request,by_target,binding["refs"]) if reasoning else None
+            bridge=self.reasoning_bridge(db,ctx,request,by_target,binding["refs"]) if reasoning else None
             answered=sum(row["status"]!="INSUFFICIENT_EVIDENCE" for row in branches)
             partial=bool(unresolved or any(row["status"] in ("PARTIAL_EVIDENCE","INSUFFICIENT_EVIDENCE") for row in branches)
-                         or reconciliation and reconciliation["status"]!="RECONCILED")
+                         or reconciliation and reconciliation["status"]!="RECONCILED"
+                         or bridge and bridge["status"]!="RECONCILED")
             verdict=("CLARIFICATION" if blocked else "ABSTAIN" if not answered else "VERIFIED_PARTIAL_ANSWER" if partial
                      else "VERIFIED_FULL_ANSWER")
             body=dict(encoding="financial-question-answer-1",status=verdict,question=request.question,
@@ -567,6 +589,8 @@ class OutputVerifier:
                 limitation=blocked or ("UNRESOLVED_OBJECTIVES" if partial else None),calculation_receipt=calculation,
                 calculation_trace=numerical.get("trace"),executed_actions=tuple(accepted.values()),
                 reconciliation=reconciliation,reasoning_trace=fingerprint(ledger.trace))
+            if bridge is not None:
+                body["financial_bridge"]=bridge
             artifact=canonical(body)
             if len(artifact)>262144:
                 raise ContractError("ARTIFACT_MISMATCH")
@@ -579,6 +603,49 @@ class OutputVerifier:
             ledger.check(final=True)
             db.execute("INSERT INTO agent_verified_receipts VALUES(?,?,?)",(receipt,canonical(binding),artifact))
         return self.deliver(ctx,receipt,request.selection,expected_request=request)
+
+    def reasoning_bridge(self,db,ctx,request,results,refs):
+        question=" "+folded(request.question)+" "
+        if " CAU NOI " not in question and " BRIDGE " not in question:
+            return None
+        cash_bridge="Operating" in results
+        required=(("Operating","Pretax") if "Pretax" in results else ("Operating",)) if cash_bridge else ("Revenue","NetProfit")
+        if not all(results.get(name,{}).get("relation") for name in required):
+            return dict(status="PARTIAL_EVIDENCE",reason="MISSING_PROFIT_CFO_BRIDGE" if cash_bridge
+                        else "BRIDGE_REQUIRED_MOVEMENT_MISSING")
+        movements=tuple(results[name] for name in required)
+        pins={cite["snapshot"] for row in movements for cite in row["citations"]}
+        exact=[SnapshotRef.model_validate_json(json.dumps(ref)) for ref in refs if ref["sha256"] in pins]
+        periods=movements[0]["relation"]["periods"]
+        if (len(pins)!=1 or len(exact)!=1 or len(periods)!=2
+                or any(periods!=row["relation"]["periods"] for row in movements)):
+            return dict(status="PARTIAL_EVIDENCE",reason="BRIDGE_CONTEXT_MISMATCH")
+        ref,=exact
+        body,regions,_=self.store.projection(db,ctx,ref)
+        calculate_bridge=profit_cash_bridge if cash_bridge else income_statement_bridge
+        bridge=calculate_bridge(body["facts"],periods,request.selection.entity,request.selection.scope)
+        if bridge["status"]=="RECONCILED":
+            facts={f["candidate_id"]:f for f in body["facts"]}
+            if cash_bridge and {"NetProfit","OperatingProfit"}.intersection(results) and "Pretax" not in results:
+                return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_ANCHOR_MISMATCH",
+                            start_concept=bridge["start_concept"])
+            if cash_bridge and "Pretax" in results:
+                pretax_ids={cite["fact"] for cite in results["Pretax"]["citations"]}
+                starts=[facts[period[bridge["start_concept"]]] for period in bridge["fact_ids"]]
+                for start in starts:
+                    binding=start["context"]
+                    matches=[facts[key] for key in pretax_ids if facts[key]["context"]["period"]==binding["period"]
+                             and Fraction(facts[key]["value"])==Fraction(start["value"])
+                             and all(facts[key]["context"][field]==binding[field]
+                                     for field in ("currency","unit_multiplier","basis"))
+                             and facts[key]["context"]["precision"]["kind"]==binding["precision"]["kind"]]
+                    if len(matches)!=1:
+                        return dict(status="PARTIAL_EVIDENCE",reason="PROFIT_CFO_ANCHOR_MISMATCH",
+                                    start_concept=bridge["start_concept"])
+            bridge["citations"]=[{concept:dict(fact=fact_id,region=regions[fact_id],support=facts[fact_id]["support_sha256"])
+                                  for concept,fact_id in period.items()} for period in bridge.pop("fact_ids")]
+            bridge["snapshot"]=ref.sha256
+        return bridge
 
     def reasoning_reconciliation(self,db,ctx,request,results,refs):
         operating=results.get("Operating",{}).get("relation")
@@ -599,7 +666,8 @@ class OutputVerifier:
             record["citations"]=[dict(concept=concept,fact=fact_id,region=regions[fact_id],
                                       support=facts[fact_id]["support_sha256"]) for concept,fact_id in record.pop("fact_ids",{}).items()]
         return dict(status="RECONCILED" if all(row["status"]=="RECONCILED" for row in records) else "PARTIAL_EVIDENCE",
-                    kind="ADMITTED_SOURCE_ROWS_RECONCILED",trigger=[profit["proof"],operating["proof"]],
+                    kind="ADMITTED_SOURCE_ROWS_RECONCILED",checks_scope="WITHIN_EACH_PERIOD",
+                    trigger=[profit["proof"],operating["proof"]],
                     rules=["B008.net","B008.close","C001"],proof_source=ref.model_dump(mode="json"),periods=records)
 
     def reasoning_branch(self,db,ctx,ledger,request,outcome,objective,refs,proposed):
@@ -630,27 +698,23 @@ class OutputVerifier:
         current=period_for(target,request.selection.periods)[-1]
         year=str(current.fiscal_year)
         body,_,notes=self.store.projection(db,ctx,ref,"review")
-        if (current.kind!="flow" or current.start.isoformat()!=year+"-01-01" or current.end.isoformat()!=year+"-12-31"
+        if (current.kind!="flow"
                 or not any(f["entity"]==request.selection.entity and f["context"]["scope"]==request.selection.scope
                            and f["context"]["period"]==current.model_dump(mode="json") for f in body["facts"])):
             return data
-        spans=tuple(ContextSpan(row["text"].removeprefix("Narrative "),RegionRef.model_validate(row["region"]),"document")
-                    for row in notes)
-        auth=self.store.native.blobs.authorizer
-        reader=lambda *_:spans
-        port=ScopedContextRecovery(ref.source,request.selection.entity,request.selection.scope,auth,reader)
-        cause=CauseObjective(topic,{"INCREASED":"TANG","DECREASED":"GIAM"}[actual],False,(year,))
-        state,claim=port.cause_round(ctx,ledger,cause,reader,"retrieve_context",verify=True,verified_year=year)
-        if state=="CONFLICTING":
-            return data | {"explanation":dict(status="ABSTAIN",reason="NOTE_CAUSE_CONFLICTING")}
+        cause=CauseObjective(topic,{"INCREASED":"TANG","DECREASED":"GIAM"}[actual],False,(year,),narrative_topics(topic))
+        if any(ledger.usage[key]>=ledger.profile[key] for key in ("physical","total")):
+            return data | {"explanation":dict(status="ABSTAIN",reason="AGENT_BUDGET_EXHAUSTED")}
+        state,claim=self.reopen_document_cause(ctx,ledger,ref,request.selection.entity,request.selection.scope,notes,cause,current)
+        if state in ("CONFLICTING","AMBIGUOUS"):
+            return data | {"explanation":dict(status="ABSTAIN",reason="NOTE_CAUSE_"+state)}
         if not claim or proposed is None:
             return data
         if proposed.get("claim")!=claim or not claim.get("fiscal_year"):
             raise ContractError("VERIFIER_NOTE_CONTEXT")
         return data | dict(status="VERIFIED_SOURCE_STATED_EXPLANATION",
-            explanation=dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=claim,answer=claim["quote"],
-                financial_binding=dict(subject=target,period=current.model_dump(mode="json"),snapshot=ref.sha256,
-                    revision=ref.revision,source_sha256=ref.source.sha256,text_sha256=claim["text_sha256"])))
+            explanation=dict(status="VERIFIED_SOURCE_STATED_CAUSE",claim=claim,answer=claim.get("attributed_sentence",claim["quote"]),
+                financial_binding=self.narrative_binding(ref,current,target,claim)))
 
     def deliver(self,ctx,receipt,selection,*,expected_request=None):
         with self.store.transaction() as db:

@@ -20,6 +20,22 @@ Tái tạo offline cần package cache đã có: dùng interpreter3.12.10 hiện
 
 Profiling thủ công: `.venv\Scripts\python.exe tools\profile_native.py` chỉ dùng catalog synthetic trong tests/fixtures/native; không nhận arbitrary real PDF. [Resource profile](artifacts/native/RESOURCE_PROFILE.json) tách fresh worker/same-process samples; không tuyên bố OS cache cold hoặc OCR benchmark.
 
+### Phiên kiểm thử tương tác cho Owner
+
+Chạy trong PowerShell tại thư mục FinAgent. `init` tạo một snapshot từ fixture `analysis`, có báo cáo hai kỳ, thuyết minh và các dòng cầu nối lợi nhuận sang CFO. Chọn `--fixture basic` nếu muốn mẫu nhỏ hơn. Workspace giữ snapshot đã tạo để có thể mở lại shell.
+
+```powershell
+$dev = 'm7-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+.venv\Scripts\python.exe -B tools\m7_app.py $dev init --fixture analysis
+if ($LASTEXITCODE -eq 0) { .venv\Scripts\python.exe -B tools\m7_app.py $dev shell }
+```
+
+Nhập câu hỏi tiếng Việt hoặc tiếng Anh. `/periods` hiển thị kỳ từ snapshot. `/use current`, `/use flow` và `/use stock` chọn kỳ cho câu tiếp theo. Dùng `/reason` trước câu so sánh nhiều chỉ tiêu hoặc yêu cầu tính cầu nối, và `/why` trước câu hỏi vì sao một chỉ tiêu tăng hoặc giảm. Câu hỏi ngoài phạm vi hoặc thiếu căn cứ có thể trả `CLARIFICATION` hoặc `ABSTAIN`.
+
+`/evidence` mở trace và trích dẫn của câu vừa trả lời. `/verify` đọc lại receipt gần nhất theo kỳ của câu hỏi đó. Ở `/why`, `FINANCIAL_MOVEMENT` là phạm vi receipt định lượng. Thuyết minh đi kèm có bằng chứng riêng. `/help` liệt kê lệnh và `/quit` thoát.
+
+Shell hiện cấp quyền cho `AUTHORED_DEV`. `--source-mode historical` và `--source-mode actual` trả `UNAVAILABLE`. Có thể ghim snapshot bằng cách truyền SHA-256 sau `shell`. Chạy trong terminal để xem tóm tắt, hoặc chuyển đầu vào UTF-8 qua stdin để nhận JSON từng dòng. [CLI](tools/m7_app.py)
+
 ## 2. Quyền sở hữu đặc tả
 
 | Nguồn | Có thẩm quyền về |

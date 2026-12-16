@@ -2,7 +2,6 @@
 from argparse import ArgumentParser
 from datetime import datetime, timezone
 from decimal import Context, Decimal, localcontext
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -12,6 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.parse import urlsplit
 
 from evidence_runs import new_run, save
+from html_observation_worker import FinancialHTML, structured_regions
 from finagent.evidence_retrieval import bm25
 from finagent.local_store import digest
 
@@ -19,80 +19,6 @@ from finagent.local_store import digest
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *_args, **_kwargs):
         return None
-
-
-class FinancialHTML(HTMLParser):
-    headings = {"h2", "h3", "h4", "h5"}
-    inert = {"script", "style", "template", "noscript", "iframe", "object", "svg"}
-
-    def __init__(self, *, structured=False):
-        super().__init__()
-        self.structured = structured
-        self.section = None
-        self.capture = None
-        self.buffer = []
-        self.rows = []
-        self.heading_stack = {}
-        self.parents = {}
-        self.row_regions = []
-        self.table_count = 0
-        self.table = None
-        self.table_row = 0
-        self.spans = False
-        self.ignored = None
-
-    def handle_starttag(self, tag, attrs):
-        if self.ignored:
-            return
-        if tag in self.inert:
-            self.ignored = tag
-            return
-        if self.structured and tag == "table":
-            if self.table is not None or self.table_count >= 512:
-                raise ValueError("HTML_TABLE_STRUCTURE_LIMIT")
-            self.table_count += 1
-            self.table = self.table_count
-            self.table_row = 0
-        if tag == "tr" and self.table is not None:
-            self.table_row += 1
-            self.spans = False
-        if tag in self.headings and (anchor := dict(attrs).get("id")):
-            self.section = anchor
-            self.capture = tag
-            self.buffer = []
-        elif self.section and (tag == "tr" or self.capture is None and tag in {"p", "li"}):
-            self.capture = tag
-            self.buffer = []
-        elif self.capture == "tr" and tag in {"td", "th"}:
-            self.buffer.append("\t")
-            self.spans |= any(key in {"rowspan", "colspan"} and value != "1" for key, value in attrs)
-
-    def handle_data(self, data):
-        if self.capture and not self.ignored:
-            self.buffer.append(data)
-
-    def handle_endtag(self, tag):
-        if self.ignored:
-            if tag == self.ignored:
-                self.ignored = None
-            return
-        if tag == "table":
-            self.table = None
-        if tag != self.capture:
-            return
-        cells = tuple(" ".join(cell.split()) for cell in "".join(self.buffer).split("\t"))
-        if tag in self.headings:
-            self.title = cells[0]
-            level=int(tag[1])
-            self.heading_stack={k:v for k,v in self.heading_stack.items() if k<level}
-            self.parents[self.section]=tuple(self.heading_stack.values())
-            self.heading_stack[level]=self.title
-        elif any(cells):
-            if len(self.rows) >= 12_000 or len(cells) > 65 or any(len(cell) > 16_384 for cell in cells):
-                raise ValueError("HTML_REGION_LIMIT")
-            self.rows.append((self.section, self.title, tag, cells[1:] if tag == "tr" else cells))
-            self.row_regions.append((self.table, self.table_row if self.table else None, self.spans))
-        self.capture = None
 
 
 def select_statement(rows, label):
@@ -234,7 +160,7 @@ def trust_reconciliation(url,question):
 
 
 def cash_probe(raw, url, expected, questions):
-    from html_cash_reasoning import financial_candidate, source_index
+    from finagent.html_observation import financial_candidate, source_index
 
     origin = urlsplit(url)
     if origin.scheme != "https" or origin.netloc != "www.gov.uk" or origin.query or origin.fragment:
@@ -245,7 +171,7 @@ def cash_probe(raw, url, expected, questions):
         raise ValueError("HTML_SOURCE_PIN_MISMATCH")
     if not 0 < len(questions) <= 32 or any(not isinstance(q,str) or not 0 < len(q) <= 500 for q in questions):
         raise ValueError("HTML_QUESTION_LIMIT")
-    rows = source_index(parse_report(raw,structured=True),sha)
+    rows = source_index(structured_regions(parse_report(raw,structured=True)),sha)
     indexed_at = perf_counter()
     with localcontext(Context(prec=24)):
         answers = [financial_candidate(rows,question) for question in questions]

@@ -6,8 +6,10 @@ from typing import NamedTuple
 from .contracts.agent import PlanStep, ToolName
 from .contracts.analytics import Availability, PublicDevAvailability, Requirement
 from .contracts.base import ContractError
+from .contracts.execution import require_current_authorization
 from .financial_analysis import MARGIN_CONTRIBUTIONS,PERIOD_COMPARISONS,assessment,compare_b02,comparison_concepts,piotroski,trend
 from .financial_kernel import FLOW,REGISTRY,SELECTORS,calculate,operands,DEFINITIONS_SHA256
+from .html_observation import HtmlToolResult, MAX_HTML_BYTES, verify_observation
 from .manifest import eligible_availability,pin_manifest
 from .statements import fingerprint
 from .table_structure import folded
@@ -203,8 +205,9 @@ def intent(question):
         prefix,target=next(((p,part[len(p)+1:]) for p in PREFIX if part.startswith(p+" ")),("",part))
         ratio=RATIO_ALIASES.get(target,target.replace(" ","_"))
         fact=FACTS.get(target) or FLOW_FACT_ALIASES.get(target)
-        if prefix and PREFIX[prefix]=="compare_periods" and (fact in PERIOD_COMPARISONS or target in MARGIN_CONTRIBUTIONS):
-            yield "compare_periods",fact or target
+        comparison=next((name for name in PERIOD_COMPARISONS if name.casefold()==target),None) or fact
+        if prefix and PREFIX[prefix]=="compare_periods" and comparison in PERIOD_COMPARISONS:
+            yield "compare_periods",comparison
             continue
         if (ratio,"default") in REGISTRY:
             if not prefix or PREFIX[prefix] in ("compute_ratios","compute_trend","compare_periods","explain_ratio","verify"):
@@ -237,14 +240,28 @@ def b02_comparison_intent(question):
     return tuple(("compare_periods",target) for target in targets),years
 
 
-def causal_financial_dependencies(topic):
-    """Resolve the requested measure to the existing Kernel's actual inputs."""
+def causal_aliases():
     ratios={folded(name.replace("_"," ")):name for name,variant in REGISTRY if variant=="default"}
     ratios.update({folded(alias):name for alias,name in RATIO_ALIASES.items()})
     ratios.update(dict.fromkeys(("BIEN LOI NHUAN GOP","TY SUAT LOI NHUAN GOP","BIEN LAI GOP"),"gross_margin"))
+    ratios["HE SO KHA NANG THANH TOAN LAI VAY"]="interest_coverage"
     facts={folded(alias):concept for alias,concept in (LOCAL_FACTS|FLOW_FACT_ALIASES).items()}
     facts.update({"DOANH THU":"Revenue","NO PHAI TRA":"Debt","DONG TIEN HOAT DONG KINH DOANH":"Operating",
-                  "TIEN CUOI KY":"Cash"})
+                  "TIEN CUOI KY":"Cash","CHI PHI TAI CHINH":"FinancialCost","FINANCIAL COST":"FinancialCost",
+                  "HANG TON KHO":"Inventory","CAC KHOAN PHAI THU":"TotalReceivables"})
+    return ratios,facts
+
+
+def narrative_topics(topic):
+    ratios,facts=causal_aliases()
+    labels=ratios|facts
+    concept=labels.get(topic)
+    return tuple(sorted(label for label,name in labels.items() if concept==name and label!=topic))
+
+
+def causal_financial_dependencies(topic):
+    """Resolve the requested measure to the existing Kernel's actual inputs."""
+    ratios,facts=causal_aliases()
     if topic in ratios:
         target=ratios[topic]
         spec=REGISTRY[(target,"default")]
@@ -265,23 +282,32 @@ FLOW_DURATION=re.compile(r"(?<!NGAY )\b(?P<months>1[0-2]|0?[1-9]|"+"|".join(FLOW
 
 def financial_change_objectives(question):
     """Resolve comparison clauses without treating the user's direction as evidence."""
+    return financial_change_plan(question)[0]
+
+
+def financial_change_plan(question):
     label=folded(question)
     if re.search(r"\bTHANH PHAN TOAN HOC\b",label) and "BIEN LOI NHUAN GOP" in label:
-        return tuple(("compare_periods",target,None,None) for target in ("gross_margin",*MARGIN_CONTRIBUTIONS))
+        return tuple(("compare_periods",target,None,None) for target in ("gross_margin",*MARGIN_CONTRIBUTIONS)),()
     pieces=re.split(r"\s+(?:NHUNG|TRONG KHI|CO DI KEM|CON)\s+",label)
+    if len(pieces)>3:
+        return (),()
     aliases=("DONG TIEN HOAT DONG KINH DOANH","LUU CHUYEN TIEN THUAN TU HOAT DONG KINH DOANH",
              "BIEN LOI NHUAN GOP","BIEN LOI NHUAN RONG","HE SO THANH TOAN HIEN HANH",
              "TY LE NO","LOI NHUAN SAU THUE","LOI NHUAN TRUOC THUE","LOI NHUAN HOAT DONG","LOI NHUAN GOP",
-             "DOANH THU THUAN","DOANH THU","GIA VON")
+             "DOANH THU THUAN","DOANH THU","GIA VON","CHI PHI TAI CHINH","HANG TON KHO",
+             "CAC KHOAN PHAI THU","HE SO KHA NANG THANH TOAN LAI VAY")
     objectives=[]
-    for piece in pieces:
+    unresolved=[]
+    for index,piece in enumerate(pieces,1):
         matches=[]
         for topic in aliases:
             match=re.search(r"\b"+topic+r"\b",piece)
             if match:
                 matches.append((match.start(),-len(topic),topic,match.end()))
         if not matches:
-            return ()
+            unresolved.append(index)
+            continue
         start,_,topic,end=min(matches)
         tool,target,_=causal_financial_dependencies(topic)
         suffix=piece[end:]
@@ -294,9 +320,9 @@ def financial_change_objectives(question):
         expected={"SUY GIAM":"GIAM","CAI THIEN":"TANG","TANG TRUONG":"TANG"}.get(asserted,asserted)
         objective=(tool,target,topic,expected)
         if tool not in ("compute_trend","compare_periods") or any(o[1]==target for o in objectives):
-            return ()
+            return (),()
         objectives.append(objective)
-    return tuple(objectives) if 1<=len(objectives)<=3 else ()
+    return tuple(objectives),tuple(unresolved)
 
 
 def intent_subgoals(question):
@@ -422,10 +448,11 @@ def answer_objectives(request,*,reasoning=False):
         return True
 
     if reasoning:
-        tasks=tuple((tool,target) for tool,target,_,_ in financial_change_objectives(request.question))
+        objectives,unresolved=financial_change_plan(request.question)
+        tasks=tuple((tool,target) for tool,target,_,_ in objectives)
         if not matches_periods(tasks):
             return (),(),"QUESTION_PERIOD_MISMATCH"
-        return tasks,(),None if tasks else "QUESTION_OBJECTIVE_AMBIGUOUS"
+        return tasks,unresolved,None if tasks else "QUESTION_OBJECTIVE_AMBIGUOUS"
     known=[]
     unresolved=[]
     for goal in intent_subgoals(request.question):
@@ -475,9 +502,34 @@ def calculation_request(request,actions):
 
 
 class ToolRegistry:
-    def __init__(self,store,index):
+    def __init__(self,store,index,*,html_observer=None,html_authorizer=None):
         self.store=store
         self.index=index
+        self.html_observer=html_observer
+        self.html_authorizer=html_authorizer
+
+    def authorize_html(self,ctx,source):
+        if ctx.source_tier!="public" or source.tenant_id!=ctx.tenant_id:
+            raise ContractError("HTML_OBSERVATION_SCOPE")
+        for operation in ("read","observe-html"):
+            require_current_authorization(ctx,source.source_id.root,operation,self.html_authorizer)
+
+    def observe_html(self,ctx,request,*,cancel):
+        if self.html_observer is None or self.html_authorizer is None:
+            return HtmlToolResult("RUNTIME_UNAVAILABLE")
+        self.authorize_html(ctx,request.source)
+        ctx.deadline.require_child(request.deadline)
+        if (request.source.byte_length>MAX_HTML_BYTES or request.attempt.source_revision!=request.source.revision_id
+                or request.attempt.owner_id!=ctx.principal_id.root):
+            raise ContractError("HTML_OBSERVATION_SCOPE")
+        try:
+            response=self.html_observer.observe(ctx,request,cancel=cancel)
+        except ContractError as error:
+            if error.code=="HTML_RUNTIME_UNAVAILABLE":
+                return HtmlToolResult("RUNTIME_UNAVAILABLE")
+            raise
+        self.authorize_html(ctx,request.source)
+        return HtmlToolResult("OK",verify_observation(request,response))
 
     def recover_native(self,ctx,port,manifest,ledger):
         """Broker a first F.6 publication for one server-bound synthetic parent."""

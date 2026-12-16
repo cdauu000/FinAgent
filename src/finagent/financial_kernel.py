@@ -47,7 +47,7 @@ REGISTRY = {
     ("ocf_total_assets","default"):Definition(("Operating",),("Assets",)),
 }
 FLOW = dict.fromkeys(("Pretax","InterestMemo","Sales","Returns","Cost","Revenue","Gross","NetProfit","ParentProfit",
-                      "OperatingProfit"),"B02") | {"Operating":"B03"}
+                      "OperatingProfit","FinancialCost"),"B02") | {"Operating":"B03"}
 SELECTORS = {"CurrentAssets":"100","CurrentLiabilities":"310","Inventory":"140","Cash":"110",
              "ShortInvestments":"120","Receivables":"131","TotalReceivables":"130","Assets":"280","Debt":"300",
              "Equity":"400","Pretax":"50","InterestMemo":"24","Cost":"11","Revenue":"10","Gross":"20",
@@ -125,7 +125,8 @@ def reported_revenue_point(manifest,profile,period,*,public_development=None,con
     """Bind an exact admitted amount for controlled comparisons."""
     result=dict(manifest=manifest.sha256,concept=concept,definition=f"reported-{concept.lower()}-point-1",
                 period=period.model_dump(mode="json"))
-    if (concept not in ("Revenue","Gross","Cost","NetProfit","Pretax","OperatingProfit","Operating")
+    if (concept not in ("Revenue","Gross","Cost","NetProfit","Pretax","OperatingProfit","Operating","FinancialCost",
+                        "Inventory","TotalReceivables")
             or public_development is not None or not kernel_policy(manifest,profile)):
         result.update(status="POLICY_UNAPPROVED")
     else:

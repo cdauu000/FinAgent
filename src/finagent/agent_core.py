@@ -1,5 +1,6 @@
 """Offline M5 run loop. All user-facing financial bytes use verified delivery."""
 from fractions import Fraction
+from decimal import Context, localcontext
 import json
 import re
 import time
@@ -10,15 +11,18 @@ from .agent_tools import (MULTIPART_ACTIONS, TOOLS, ToolRegistry, b02_comparison
                           answer_objectives,calculation_request,check_answer_plan,
                           clause_objectives, complete_grounded_clauses,financial_change_objectives,
                           explicit_multipart_actions, explicit_single_action, intent,
-                          intent_clauses, local_intent_actions, period_for, requirements, uncovered_clauses)
-from .context_recovery import CAUSE_YEAR, QUERIES, CauseObjective, ScopedContextRecovery, cause_objective, required_context_evidence
+                          intent_clauses, local_intent_actions, narrative_topics, period_for, requirements, uncovered_clauses)
+from .context_recovery import (CAUSE_YEAR, QUERIES, CauseObjective, ScopedContextRecovery, cause_objective,
+                               legacy_calendar_year, required_context_evidence)
 from .contracts.agent import AgentRequest, AnswerSet, Citation, ClaimOutcome, NumericClaim, PlanStep, SemanticClaim
 from .contracts.base import ContractError
-from .contracts.execution import require_current_authorization
+from .contracts.execution import AttemptRef, require_current_authorization
+from .contracts.identity import AttemptId, LeaseId, SourceRef, TaskId
 from .contracts.native import LocaleProfile
 from .evidence_retrieval import tokens
 from .financial_analysis import exact
 from .financial_kernel import REGISTRY, fact_for
+from .html_observation import HtmlObservationRequest, HtmlToolStep, financial_candidate, objective, source_index
 from .native_numbers import normalize
 from .public_development import ReportedFlowApproval, require_profile
 from .statements import POLICY, fingerprint
@@ -326,8 +330,9 @@ def gate(task,tool,row,manifest,selection,request,profile,required):
 
 
 class LocalAgent:
-    def __init__(self,store,index,catalog,*,composer=compose,renderer=render,recovery=None,gateway=None,local_planner=None):
-        self.registry=ToolRegistry(store,index)
+    def __init__(self,store,index,catalog,*,composer=compose,renderer=render,recovery=None,gateway=None,local_planner=None,
+                 html_observer=None,html_authorizer=None):
+        self.registry=ToolRegistry(store,index,html_observer=html_observer,html_authorizer=html_authorizer)
         self.verifier=OutputVerifier(store)
         self.catalog=tuple(catalog)
         self.composer=composer
@@ -337,6 +342,52 @@ class LocalAgent:
             raise ContractError("RECOVERY_SCOPE")
         self.gateway=gateway
         self.local_planner=local_planner
+
+    def inspect_html(self,ctx,source,questions,*,cancel=lambda:False):
+        """Plan an observation only for answerable document intents. This port cannot issue receipts."""
+        source=SourceRef.model_validate(source)
+        if (not isinstance(questions,(list,tuple)) or not 0<len(questions)<=32
+                or any(type(q) is not str or not 0<len(q)<=500 for q in questions)
+                or ctx.source_tier!="public" or source.tenant_id!=ctx.tenant_id):
+            raise ContractError("HTML_OBSERVATION_SCOPE")
+        goals=tuple(objective(question) for question in questions)
+        needs_source=tuple(len(scopes)==1 and bool(concepts) for scopes,concepts,_ in goals)
+        budget=RunBudget(ctx,cancel)
+        try:
+            budget.check()
+            rows=()
+            status="NOT_REQUIRED"
+            if any(needs_source):
+                step=HtmlToolStep((source.sha256,))
+                attempt_key=fingerprint([ctx.request_id.root,source.model_dump(mode="json"),time.monotonic_ns()])
+                lease=LeaseId("html-lease-"+attempt_key)
+                attempt=AttemptRef(task_id=TaskId("html-task-"+attempt_key),attempt_id=AttemptId("html-attempt-"+attempt_key),
+                                   epoch=1,lease_id=lease,owner_id=ctx.principal_id.root,source_revision=source.revision_id)
+                deadline=ctx.deadline.model_copy(update={"monotonic_ms":budget.deadline-budget.profile["reserve_ms"]})
+                request=HtmlObservationRequest(source=source,attempt=attempt,deadline=deadline)
+                budget.trace.append(dict(event="HTML_OBSERVATION_PLAN",source_sha256=source.sha256,
+                    source_revision=source.revision_id.root,attempt=attempt.attempt_id.root,
+                    objectives=[dict(scopes=scopes,concepts=concepts) for scopes,concepts,_ in goals]))
+                outcome=budget.call(step,None,lambda:self.registry.observe_html(ctx,request,cancel=budget.is_set))
+                status=outcome.status
+                if outcome.observation is not None:
+                    rows=source_index(outcome.observation.regions,source.sha256)
+            with localcontext(Context(prec=24)):
+                answers=[]
+                for question,required,goal in zip(questions,needs_source,goals,strict=True):
+                    budget.check()
+                    if required and status!="OK":
+                        answers.append(dict(question=question,status="TYPED_ABSTAIN",reason=status,
+                            scope=goal[0][0],concepts=goal[1],financial_receipt=False))
+                    else:
+                        answers.append(financial_candidate(rows,question))
+            if status=="OK":
+                self.registry.authorize_html(ctx,source)
+            budget.check(final=True)
+            return dict(source=source.model_dump(mode="json"),status=status,answers=answers,
+                        financial_admission=False,financial_receipt=False),tuple(budget.trace)
+        finally:
+            budget.terminal=True
 
     @staticmethod
     def recover_context(ctx,recovery,fields,*,entity,scope,cancel=lambda:False,ledger=None):
@@ -371,7 +422,8 @@ class LocalAgent:
                 ledger.terminal=True
 
     @staticmethod
-    def seek_document_cause(ctx,ledger,recovery,objective,*,quantitative_status=None,verified_year=None,verify=True):
+    def seek_document_cause(ctx,ledger,recovery,objective,*,quantitative_status=None,verified_year=None,
+                            verified_period=None,verify=True):
         tool,target,concepts=causal_financial_dependencies(objective.topic)
         years=objective.years
         ledger.trace.append(dict(event="CAUSE_OBJECTIVE",topic=objective.topic,periods=objective.years,
@@ -382,25 +434,50 @@ class LocalAgent:
             quantitative_status=quantitative_status or ("NO_AUTHORIZED_FINANCIAL_SNAPSHOT" if concepts else "UNMAPPED_CONCEPT"),
             verified_year=verified_year))
         denial="NOTE_CAUSE_INSUFFICIENT"
+        provisional=None
+        verification_calls=2 if verify and (verified_year or verified_period) else 1
         for tool,reader in (("retrieve_context",recovery.lookup),("expand_context",recovery.expand),
                             ("extract_context_native",recovery.native)):
             if reader is None:
                 continue
-            state,claim=recovery.cause_round(ctx,ledger,objective,reader,tool,verified_year=verified_year)
+            # Leave budget for the independent reread when the search finds a candidate.
+            if any(ledger.usage[key]+1+verification_calls>ledger.profile[key] for key in ("physical","total")):
+                if provisional is None:
+                    denial="AGENT_BUDGET_EXHAUSTED"
+                break
+            try:
+                state,claim=recovery.cause_round(ctx,ledger,objective,reader,tool,verified_year=verified_year,
+                                                verified_period=verified_period)
+            except ContractError as error:
+                if error.code not in ("CONTEXT_RECOVERY_EVIDENCE","TOOL_UNAVAILABLE"):
+                    raise
+                ledger.trace.append(dict(tool=tool,field="cause",status=error.code))
+                if error.code=="TOOL_UNAVAILABLE":
+                    denial=error.code
+                    continue
+                provisional=None
+                denial=error.code
+                break
             if state=="MISSING":
                 continue
-            if state=="FOUND":
-                if not verify:
-                    return dict(status="SOURCE_CAUSE_CANDIDATE",claim=claim)
-                try:
-                    return OutputVerifier.verify_document_cause(ctx,ledger,recovery,objective,claim,verified_year=verified_year)
-                except ContractError as error:
-                    if error.code!="VERIFIER_CONTEXT_EVIDENCE":
-                        raise
-                    denial=error.code
-            else:
-                denial="NOTE_CAUSE_CONFLICTING"
-            break
+            if state in ("CONFLICTING","AMBIGUOUS"):
+                provisional=None
+                denial="NOTE_CAUSE_"+state
+                break
+            provisional=claim
+            if verified_year is None and verified_period is None or claim.get("fiscal_year"):
+                break
+            ledger.trace.append(dict(event="NARRATIVE_CONTEXT_REQUIRED",reason="FISCAL_PERIOD_UNBOUND"))
+        if provisional is not None:
+            if not verify:
+                return dict(status="SOURCE_CAUSE_CANDIDATE",claim=provisional)
+            try:
+                return OutputVerifier.verify_document_cause(ctx,ledger,recovery,objective,provisional,
+                    verified_year=verified_year,verified_period=verified_period)
+            except ContractError as error:
+                if error.code not in ("VERIFIER_CONTEXT_EVIDENCE","CONTEXT_RECOVERY_EVIDENCE"):
+                    raise
+                denial=error.code
         recovery.authorize(ctx,"read")
         recovery.authorize(ctx,"review")
         ledger.check(final=True)
@@ -484,7 +561,7 @@ class LocalAgent:
             return dict(status="ABSTAIN",reason="NOTE_CONTEXT_UNRESOLVED")
         passages=self.registry.index.search(ctx,(ref,),query=terms,limit=64,
             kind="NARRATIVE_OBSERVATION",filters={"entity":entity,"scope":scope})
-        matching=[note for note in passages if wanted<=set(tokens(folded(note["text"])))]
+        matching=[note for note in passages if not note.get("section") and wanted<=set(tokens(folded(note["text"])))]
         if len(passages)==64 or len(matching)!=1:
             return dict(status="ABSTAIN",reason="NOTE_EVIDENCE_UNRESOLVED")
         return self.verifier.verify_note_quote(ctx,ref,matching[0],entity=entity,scope=scope)
@@ -498,6 +575,7 @@ class LocalAgent:
         objective=cause_objective(folded(question),source_labels=(folded(recovery.entity),))
         if objective is None:
             return dict(status="ABSTAIN",reason="CAUSAL_INTENT_UNSUPPORTED"),()
+        objective=objective._replace(aliases=narrative_topics(objective.topic))
         ledger=RunBudget(ctx,cancel)
         bounded=ctx.model_copy(update={"deadline":ctx.deadline.model_copy(update={"monotonic_ms":ledger.deadline})})
         recovery.authorize(bounded,"read")
@@ -537,13 +615,12 @@ class LocalAgent:
         if disagrees:
             narrative=dict(status="ABSTAIN",reason="ASKED_MOVEMENT_CONTRADICTED")
         else:
-            full_year=bool(relation and periods[-1].kind=="flow" and periods[-1].period_type in ("annual","other")
-                           and periods[-1].start.isoformat()==years[-1]+"-01-01"
-                           and periods[-1].end.isoformat()==years[-1]+"-12-31")
+            current=periods[-1] if relation and periods[-1].kind=="flow" else None
             narrative=LocalAgent.seek_document_cause(bounded,ledger,recovery,objective,
-                quantitative_status="VERIFIED_MOVEMENT" if relation else problem,verified_year=years[-1] if full_year else None)
+                quantitative_status="VERIFIED_MOVEMENT" if relation else problem,
+                verified_year=legacy_calendar_year(current),verified_period=current)
             if narrative.get("claim",{}).get("fiscal_year"):
-                narrative=self.bind_financial_explanation(bounded,outcome,periods[-1],target,narrative)
+                narrative=self.bind_financial_explanation(bounded,ledger,outcome,periods[-1],target,objective,narrative)
         recovery.authorize(bounded,"read")
         recovery.authorize(bounded,"review")
         if delivery is not None and self.verifier.deliver(bounded,delivery.receipt,selection)!=delivery:
@@ -555,15 +632,16 @@ class LocalAgent:
                 if relation and linked else "PARTIAL_EVIDENCE" if relation or supplied else "ABSTAIN")
         return dict(status=status,movement=relation,receipt=delivery.receipt if delivery is not None else None,
                     missing_dependency=problem,required_concepts=dependencies,narrative=narrative,
-                    narrative_period="LINKED" if linked else "UNBOUND" if supplied else None),(*trace,*ledger.trace)
+                    narrative_period="LINKED" if linked else "UNBOUND" if supplied else None,
+                    receipt_scope="FINANCIAL_MOVEMENT" if relation else None),(*trace,*ledger.trace)
 
-    def bind_financial_explanation(self,ctx,outcome,period,target,result):
+    def bind_financial_explanation(self,ctx,ledger,outcome,period,target,objective,result):
         pins={citation["snapshot"] for citation in outcome["citations"]}
         refs={release.snapshot for release in self.catalog if release.snapshot.sha256 in pins}
         if len(refs)==len(pins)==1:
             ref,=refs
             try:
-                proof=self.verifier.verify_bound_document_cause(ctx,ref,period,target,result["claim"])
+                proof=self.verifier.verify_bound_document_cause(ctx,ledger,ref,period,target,objective,result["claim"])
                 return result | {"financial_binding":proof}
             except ContractError as error:
                 if error.code!="VERIFIER_NOTE_CONTEXT":
@@ -605,15 +683,14 @@ class LocalAgent:
                 expected={"TANG":"INCREASED","GIAM":"DECREASED"}.get(direction)
                 if (not expected or actual==expected) and asks_explanation and topic and actual in ("INCREASED","DECREASED"):
                     current=period_for(target,selection.periods)[-1]
-                    year=str(current.fiscal_year)
-                    annual=(current.kind=="flow" and current.period_type in ("annual","other")
-                        and current.start.isoformat()==year+"-01-01" and current.end.isoformat()==year+"-12-31")
                     ledger.trace.append(dict(event="EXPLANATION_DEPENDENCY_FROM_VERIFIED_MOVEMENT",
                         target=target,period=current.model_dump(mode="json"),predicate=actual,proof=relation["proof"]))
-                    objective=CauseObjective(topic,{"INCREASED":"TANG","DECREASED":"GIAM"}[actual],False,tuple(sorted(years)))
+                    objective=CauseObjective(topic,{"INCREASED":"TANG","DECREASED":"GIAM"}[actual],False,
+                                             tuple(sorted(years)),narrative_topics(topic))
                     try:
                         result=self.seek_document_cause(bounded,ledger,recovery,objective,quantitative_status="VERIFIED_MOVEMENT",
-                                                        verified_year=year if annual else None,verify=False)
+                            verified_year=legacy_calendar_year(current),
+                            verified_period=current if current.kind=="flow" else None,verify=False)
                     except ContractError as error:
                         if error.code!="AGENT_BUDGET_EXHAUSTED":
                             raise

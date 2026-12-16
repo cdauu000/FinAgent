@@ -1,5 +1,5 @@
 """Versioned synthetic layout. The declarative rows and signed sums have no real-use authority."""
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 import json
 import re
@@ -10,6 +10,7 @@ from .contracts.native import LocaleProfile
 from .contracts.numeric import parse_integer, parse_decimal
 from .contracts.ocr import EvidenceSupportSet, OcrCandidate
 from .native_numbers import normalize
+from .table_structure import folded
 
 POLICY = "synthetic-m3-v1"
 TEMPLATE = "synthetic-statements-1.0"
@@ -17,6 +18,22 @@ LAYOUT = {"id":TEMPLATE, "authority":"CONTROLLED_SYNTHETIC_DEVELOPMENT", "policy
           "currency":"VND","basis":"book","precision":"exact","scope":("consolidated","separate"),
           "repeated_headers":"same-labels-and-column-origins",
           "period_kind":{"B01":"stock","B02":"flow","B03":"flow","TM14":"flow"}}
+
+# The authored indirect layout prints already-signed adjustments and both subtotals.
+# These optional rows carry no mapping authority for a public source.
+INDIRECT_START = "CashStartPretax"
+INDIRECT_SUBTOTAL = "CashBeforeWorkingCapital"
+INDIRECT_NONCASH = {
+    "DepreciationAmortization":"02", "CashProvisionsAdjustment":"03", "CashUnrealizedExchangeAdjustment":"04",
+    "CashInvestmentResultAdjustment":"05", "CashInterestExpenseAdjustment":"06",
+}
+INDIRECT_CASH_MOVEMENTS = {
+    "CashReceivablesMovement":"09", "CashInventoryMovement":"10", "CashPayablesMovement":"11",
+    "CashOtherWorkingCapitalMovement":"12", "CashTradingSecuritiesMovement":"13", "OperatingInterestPaid":"14",
+    "OperatingTaxesPaid":"15", "OtherOperatingReceipts":"16", "OtherOperatingPayments":"17",
+}
+INDIRECT_ROWS = {INDIRECT_START:("01","movement"), INDIRECT_SUBTOTAL:("08","total")} | {
+    name:(code,"movement") for name,code in (INDIRECT_NONCASH|INDIRECT_CASH_MOVEMENTS).items()}
 # label -> printed code, semantic role. None permits a row without a code.
 ROWS = {
     "B01": {"CurrentAssets": ("100", "detail"), "FixedAssets": ("200", "detail"),
@@ -38,6 +55,7 @@ ROWS = {
 # Supplemental template rows are validated when observed. Legacy complete
 # statements do not need to contain them to remain complete.
 SUPPLEMENTAL_ROWS = frozenset({("B01","CurrentLiabilities")})
+INDIRECT_TEMPLATE_ROWS = ROWS | {"B03":ROWS["B03"] | INDIRECT_ROWS}
 
 # An equation has a scope, target and ordered signed terms. No user expressions.
 EQUATIONS = (
@@ -92,10 +110,29 @@ def fingerprint(data):
     return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",",":")).encode()).hexdigest()
 
 
+def explicit_flow_period(raw):
+    """Decode an explicitly printed fiscal label and calendar interval."""
+    matched=re.fullmatch(r"FY(\d{4})(Q[1-4]|YTD)?:([\d-]{10})/([\d-]{10})",raw)
+    if matched is None:
+        raise ValueError("Fiscal label and dated interval required")
+    year,label,start,end=matched.groups()
+    first,last=date.fromisoformat(start),date.fromisoformat(end)
+    months=(last.year-first.year)*12+last.month-first.month+1
+    lengths=(3,) if label and label.startswith("Q") else (3,6,9,12) if label=="YTD" else (12,)
+    month_ends=last==date.max or (last+timedelta(days=1)).day==1
+    if first.day!=1 or not month_ends or months not in lengths:
+        raise ValueError("Fiscal interval and printed period kind disagree")
+    quarter=int(label[1]) if label and label.startswith("Q") else None
+    kind="quarter" if quarter is not None else "ytd" if label=="YTD" else "annual"
+    return FlowPeriod(start=first,end=last,fiscal_year=int(year),period_type=kind,quarter=quarter,months=months)
+
+
 def period(statement, raw):
     if LAYOUT["period_kind"][statement]=="stock":
         end = date.fromisoformat(raw)
         return StockPeriod(as_of=end, fiscal_year=end.year)
+    if raw.startswith("FY"):
+        return explicit_flow_period(raw)
     if statement=="B03" and raw.startswith("YTD:"):
         first,last=map(date.fromisoformat,raw.removeprefix("YTD:").split("/"))
         if (first,last)!=(date(last.year,1,1),date(last.year,9,30)):
@@ -106,13 +143,14 @@ def period(statement, raw):
 
 
 def map_pages(result, profile, *, hybrid_slots=None, hybrid_native=False, native_targets=None,
-              checkpoint_b01=False):
+              checkpoint_b01=False,narrative_pages=(),indirect_cash_flow=False):
     """Resolve only printed synthetic layouts. Every page repeats its context."""
     observations, candidates, issues = [], [], []
+    mapping=INDIRECT_TEMPLATE_ROWS if indirect_cash_flow else ROWS
     if sum(len(p.words) for p in result.pages)>4096:
         raise ContractError("SYNTHETIC_TEMPLATE_WORD_LIMIT")
     for page in result.pages:
-        if note_evidence(page):
+        if page.geometry.page.page_id in narrative_pages or note_evidence(page):
             continue
         words_by_glyph = {g:w for w in page.words for g in w.glyph_ids}
         glyphs = {g.glyph_id:g for g in page.glyphs}
@@ -181,11 +219,11 @@ def map_pages(result, profile, *, hybrid_slots=None, hybrid_native=False, native
                     break
                 cells[col.raw_text]=w
             label = cells.get("Label")
-            if label is None or label.raw_text not in ROWS[scope]:
+            if label is None or label.raw_text not in mapping[scope]:
                 problem("UNKNOWN_ROW")
                 continue
             concept = label.raw_text
-            code,role = ROWS[scope][concept]
+            code,role = mapping[scope][concept]
             if (cells["Code"].raw_text if "Code" in cells else None)!=code:
                 problem("CONFLICTING_PRINTED_CODE")
                 continue
@@ -281,25 +319,107 @@ def map_pages(result, profile, *, hybrid_slots=None, hybrid_native=False, native
     return observations,candidates,issues
 
 
+def visible_line(page,line,glyphs):
+    return (not line.hidden and not line.administrative and bool(line.glyph_ids)
+            and page.raster.source_coverage.contains(line.region.bbox)
+            and all(g in glyphs and glyphs[g].bbox is not None and glyphs[g].font_name
+                    and not glyphs[g].hidden and not glyphs[g].administrative
+                    and line.region.bbox.contains(glyphs[g].bbox) for g in line.glyph_ids))
+
+
 def note_evidence(page):
     """One declared B09 text layout, with no numeric assertion or derived value."""
     if page.route.route!="NATIVE" or page.raster.clipped:
         return []
     lines=[line for line in page.lines if line.raw_text.strip()]
-    if len(lines)!=2 or lines[0].raw_text.strip()!="Note B09":
+    if len(lines)!=2:
         return []
     heading,body=lines
+    title=heading.raw_text.strip()
+    contextual=(page.geometry.page.source.tenant_id.root=="synthetic" and title.startswith("Note B09 | ")
+                and len(title)<=160)
+    if title!="Note B09" and not contextual:
+        return []
     glyphs={g.glyph_id:g for g in page.glyphs}
     text=body.raw_text
     if body.region.page.source.tenant_id.root=="synthetic":
         text=re.sub(r"(?<= in )FY(?:19|20)[0-9]{2}(?= because of )","",text,count=1)
     if not text.startswith("Narrative ") or any(c.isnumeric() for c in text):
         return []
-    for line in (heading,body):
-        if (line.hidden or line.administrative or not page.raster.source_coverage.contains(line.region.bbox)
-                or not all(g in glyphs and glyphs[g].bbox is not None and glyphs[g].font_name
-                           and not glyphs[g].hidden and not glyphs[g].administrative
-                           and line.region.bbox.contains(glyphs[g].bbox) for g in line.glyph_ids)):
-            return []
-    return [{"id":body.span_id,"text":body.raw_text,"statement":"B09","kind":"NARRATIVE_OBSERVATION",
-             "region":body.region.model_dump(mode="json")}]
+    if not all(visible_line(page,line,glyphs) for line in (heading,body)):
+        return []
+    context=dict(heading=title,section=heading.region.model_dump(mode="json")) if contextual else {}
+    return [dict(id=body.span_id,text=body.raw_text,statement="B09",kind="NARRATIVE_OBSERVATION",
+                 region=body.region.model_dump(mode="json"),**context)]
+
+
+REVIEW_HEADING=re.compile(r"(?:REVIEW|PHAN TICH) ([A-Z0-9_-]{1,32}) \| ([^|]{1,64}) \| "
+    r"(CONSOLIDATED|SEPARATE|HOP NHAT|RIENG LE) \| (FY\d{4})(?: (Q[1-4]|YTD))? \| "
+    r"([\d-]{10}/[\d-]{10}) \| (ACTUAL|THUC TE|OUTLOOK|DU BAO|RESTATED|TRINH BAY LAI)")
+CONTINUED=re.compile(r"(?:CONTINUED|TIEP THEO) ([A-Z0-9_-]{1,32})")
+
+
+def review_heading(text):
+    match=REVIEW_HEADING.fullmatch(folded(text))
+    if match is None:
+        return None
+    key,entity,scope,year,kind,interval,mode=match.groups()
+    try:
+        report_period=explicit_flow_period(f"{year}{kind or ''}:{interval}")
+    except (ValueError,OverflowError):
+        return None
+    return key,entity,"consolidated" if scope in ("CONSOLIDATED","HOP NHAT") else "separate",report_period,mode
+
+
+def review_notes(pages):
+    """Collect context-only review sections with an explicit adjacent-page continuation marker."""
+    previous=None
+    handled=set()
+    notes=[]
+    for page in pages:
+        active=previous
+        previous=None
+        ref=page.geometry.page
+        text_metadata_only=(page.route.route=="AMBIGUOUS" and page.route.reasons==("INSUFFICIENT_BODY_STRUCTURE",)
+                            and not (page.images or page.annotation_boxes or page.risks))
+        if (ref.source.tenant_id.root!="synthetic" or page.raster.clipped
+                or page.route.route!="NATIVE" and not text_metadata_only):
+            continue
+        lines=tuple(line for line in page.lines if line.raw_text.strip())
+        if not lines or len(lines)>64:
+            continue
+        first=lines[0]
+        marker=CONTINUED.fullmatch(folded(first.raw_text))
+        if text_metadata_only and (len(lines)!=1 or marker):
+            continue
+        if not marker and review_heading(first.raw_text) is None:
+            continue
+        glyphs={g.glyph_id:g for g in page.glyphs}
+        # A financial table must still pass the ordinary mapping/validation path.
+        if any(re.match(r"^(?:CODE |STATEMENT )|^[0-9]",folded(line.raw_text)) for line in lines):
+            continue
+        if not all(visible_line(page,line,glyphs) and len(line.raw_text)<=512 for line in lines):
+            continue
+        handled.add(ref.page_id)
+        heading=continuation=None
+        if marker:
+            if (active is None or active.region.page.source!=ref.source
+                    or active.region.page.physical_number+1!=ref.physical_number
+                    or marker[1]!=review_heading(active.raw_text)[0]):
+                continue
+            heading,continuation=active,first
+            lines=lines[1:]
+        for line in lines:
+            if review_heading(line.raw_text) is not None:
+                heading,continuation=line,None
+            elif re.match(r"^(?:REVIEW|PHAN TICH|CONTINUED|TIEP THEO)\b",folded(line.raw_text)):
+                heading=continuation=None
+            elif heading is not None:
+                notes.append(dict(id=line.span_id,text=line.raw_text,statement="B09",kind="NARRATIVE_OBSERVATION",
+                    region=line.region.model_dump(mode="json"),heading=heading.raw_text,
+                    section=heading.region.model_dump(mode="json"),
+                    **(dict(continuation=continuation.region.model_dump(mode="json"),
+                            continuation_text=continuation.raw_text) if continuation else {})))
+        if heading is not None and heading.region.page==ref:
+            previous=heading
+    return handled,notes
